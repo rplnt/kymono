@@ -10,8 +10,7 @@ const externalBase = isLocalhost ? 'https://kyberia.sk' : ''
 export const config = {
   base: '/id/9301167/',
   name: 'KyMoNo',
-  version: 'v2.0.3',
-  configUrl: 'https://cdn.jsdelivr.net/gh/rplnt/kymono@master/config.json',
+  version: 'v2.0.4',
   apiBase,
   externalBase,
   templates: {
@@ -23,8 +22,12 @@ export const config = {
     friendsSubmissions: '9301246',
     mail: '9301411',
     lastK: '9301400',
+    configure: '9352953',
   },
+  /** Parent of nodes that were thrown away. */
+  binNodeId: '123456',
   mpnBlacklist: new Set([
+    '884277',
     '4830026',
     '3777728',
     '5898094',
@@ -79,6 +82,7 @@ export const CONFIG_PATHS = {
   LATEST_SUBMISSIONS_ORDER: 'home.latestSubmissionsOrder',
   RESPONSIVE_YOUTUBE: 'global.responsiveYoutube',
   RESPONSIVE_IMAGES: 'global.responsiveImages',
+  IMAGE_VIEWER: 'global.imageViewer',
   HOT_NODES_ENABLED: 'home.hotNodesEnabled',
   HOT_NODES_ORDER: 'home.hotNodesOrder',
   FRESH_K_ENABLED: 'home.freshKEnabled',
@@ -105,6 +109,7 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = {
   [CONFIG_PATHS.COMMENT_TOOLBAR]: true,
   [CONFIG_PATHS.RESPONSIVE_YOUTUBE]: true,
   [CONFIG_PATHS.RESPONSIVE_IMAGES]: true,
+  [CONFIG_PATHS.IMAGE_VIEWER]: true,
   [CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED]: true,
   [CONFIG_PATHS.MPN_ENABLED]: true,
   [CONFIG_PATHS.FRIENDS_SUBMISSIONS_ENABLED]: true,

@@ -1,0 +1,10 @@
+{
+  // Type-checks the test files, which the app build (tsconfig.json) leaves out.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
+    "types": ["node", "jest", "@testing-library/jest-dom"]
+  },
+  "include": ["src"],
+  "exclude": []
+}

@@ -1,46 +1,35 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useMemo } from 'react'
 import type { KItem } from '@/types'
 import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
 import { fetchLastKData, stripHtml } from '@/utils'
-import { HomeModule } from '@/components/HomeModule'
+import { HomeModule, useModuleData } from '@/components/HomeModule'
+import { FeedEntry } from '@/components/FriendsSubmissions/FeedEntry'
 
 const MAX_DISPLAY = 5
+const NO_ITEMS: KItem[] = []
+
+const fetchFreshK = async (force: boolean) => (await fetchLastKData('1h', force)).items
 
 export function FreshK({ forceRefresh }: { forceRefresh?: boolean }) {
-  const navigate = useNavigate()
-  const [items, setItems] = useState<KItem[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [enabled] = useConfigValue(CONFIG_PATHS.FRESH_K_ENABLED)
+  const [enabled] = useConfigValue<boolean>(CONFIG_PATHS.FRESH_K_ENABLED)
+  const {
+    data: items,
+    loading,
+    error,
+    reload,
+  } = useModuleData({
+    fetcher: fetchFreshK,
+    initial: NO_ITEMS,
+    enabled,
+    forceRefresh,
+    errorText: 'nevydalo',
+  })
 
-  const loadData = useCallback(async (force = false) => {
-    setLoading(true)
-    setError(null)
-    try {
-      const data = await fetchLastKData('1h', force)
-      setItems(data)
-    } catch (err) {
-      console.error('Failed to load fresh K:', err)
-      setError('nevydalo')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (enabled) {
-      loadData(forceRefresh)
-    }
-  }, [loadData, enabled, forceRefresh])
-
-  const handleLink = (e: React.MouseEvent, path: string) => {
-    e.preventDefault()
-    navigate(path)
-  }
-
-  const visible = useMemo(() => items.slice(0, MAX_DISPLAY), [items])
+  const visible = useMemo(
+    () => items.slice(0, MAX_DISPLAY).map((item) => ({ item, content: stripHtml(item.content) })),
+    [items]
+  )
 
   if (!enabled) return null
 
@@ -52,63 +41,22 @@ export function FreshK({ forceRefresh }: { forceRefresh?: boolean }) {
       error={error}
       empty={items.length === 0}
       emptyMessage="No recent karma"
-      onReload={() => loadData(true)}
+      onReload={reload}
     >
-      {visible.map((item) => {
-        const plainContent = stripHtml(item.content)
-        return (
-          <div key={item.id} className="fs-entry">
-            <div className="fs-meta">
-              <img
-                src={item.creatorImageUrl}
-                alt=""
-                className="fs-avatar avatar-img"
-                onClick={(e) => {
-                  e.preventDefault()
-                  navigate(`/id/${item.creatorId}`)
-                }}
-              />
-              <a
-                href={`#/id/${item.creatorId}`}
-                className="fs-author"
-                onClick={(e) => handleLink(e, `/id/${item.creatorId}`)}
-              >
-                {item.owner}
-              </a>
-              {item.karma > 0 && <span className="fs-karma karma-value">{item.karma}K</span>}
-            </div>
-            <div className="fs-title-line text-fade-right">
-              <a
-                href={`#/id/${item.id}`}
-                className="fs-title"
-                onClick={(e) => handleLink(e, `/id/${item.id}`)}
-              >
-                {item.name || `node ${item.id}`}
-              </a>
-              <span className="fs-in">
-                {' in '}
-                <a
-                  href={`#/id/${item.parentId}`}
-                  className="fs-parent"
-                  onClick={(e) => handleLink(e, `/id/${item.parentId}`)}
-                >
-                  {item.parentName}
-                </a>
-              </span>
-            </div>
-            <div className="fs-content text-fade-right">
-              {plainContent ? (
-                <>
-                  {plainContent.endsWith('...') ? plainContent.slice(0, -3) : plainContent}
-                  {plainContent.endsWith('...') && <span className="fs-truncated">[...]</span>}
-                </>
-              ) : (
-                <span className="fs-content-empty">...</span>
-              )}
-            </div>
-          </div>
-        )
-      })}
+      {visible.map(({ item, content }) => (
+        <FeedEntry
+          key={item.id}
+          id={item.id}
+          title={item.name || `node ${item.id}`}
+          creatorId={item.creatorId}
+          creatorImageUrl={item.creatorImageUrl}
+          author={item.owner}
+          parentId={item.parentId}
+          parentName={item.parentName}
+          content={content}
+          karma={item.karma}
+        />
+      ))}
     </HomeModule>
   )
 }

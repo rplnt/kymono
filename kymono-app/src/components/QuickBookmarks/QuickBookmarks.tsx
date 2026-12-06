@@ -1,37 +1,28 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useMemo } from 'react'
 import type { Bookmark, BookmarkCategory } from '@/types'
 import { useConfigValue } from '@/contexts'
 import { TIME_RANGES, CONFIG_PATHS } from '@/config'
 import { fetchBookmarksData, minutesSince } from '@/utils'
-import { HomeModule } from '@/components/HomeModule'
+import { HomeModule, useModuleData } from '@/components/HomeModule'
+import { NodeLink } from '@/components/NodeLink'
 
 const MAX_DISPLAY = 8
+const NO_CATEGORIES: BookmarkCategory[] = []
 
 export function QuickBookmarks({ forceRefresh }: { forceRefresh?: boolean }) {
-  const navigate = useNavigate()
-  const [categories, setCategories] = useState<BookmarkCategory[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [enabled] = useConfigValue(CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED)
-
-  const loadData = useCallback(async (force = false) => {
-    setLoading(true)
-    setError(null)
-    try {
-      const data = await fetchBookmarksData(force)
-      setCategories(data)
-    } catch (err) {
-      console.error('Failed to load bookmarks:', err)
-      setError('data nevydalo')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (enabled) loadData(forceRefresh)
-  }, [loadData, forceRefresh, enabled])
+  const [enabled] = useConfigValue<boolean>(CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED)
+  const {
+    data: categories,
+    loading,
+    error,
+    reload,
+  } = useModuleData({
+    fetcher: fetchBookmarksData,
+    initial: NO_CATEGORIES,
+    enabled,
+    forceRefresh,
+    errorText: 'data nevydalo',
+  })
 
   // Filter to bookmarks from last month with new replies, sorted by last visited
   // Prioritize those with unread, then fill with descendants-only
@@ -78,12 +69,6 @@ export function QuickBookmarks({ forceRefresh }: { forceRefresh?: boolean }) {
     return result
   }, [categories])
 
-  // Handle bookmark click
-  const handleBookmarkClick = (e: React.MouseEvent, nodeId: string) => {
-    e.preventDefault()
-    navigate(`/id/${nodeId}`)
-  }
-
   // Hide if disabled
   if (!enabled) {
     return null
@@ -97,16 +82,15 @@ export function QuickBookmarks({ forceRefresh }: { forceRefresh?: boolean }) {
       error={error}
       empty={recentBookmarks.length === 0}
       emptyMessage="No new replies in the last month"
-      onReload={() => loadData(true)}
+      onReload={reload}
     >
       {recentBookmarks.length > 0 && (
         <div className="quick-bookmarks-list">
           {recentBookmarks.map((bookmark) => (
             <div key={bookmark.id} className="bookmark list-row">
-              <a
-                href={`/id/${bookmark.node}`}
+              <NodeLink
+                id={bookmark.node}
                 className="book-name node-link text-fade-right"
-                onClick={(e) => handleBookmarkClick(e, bookmark.node)}
                 dangerouslySetInnerHTML={{ __html: bookmark.nameHtml }}
               />
               {(bookmark.unread > 0 || bookmark.hasDescendants) && (

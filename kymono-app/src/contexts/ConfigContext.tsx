@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { ConfigContext } from './configTypes'
 import type { KymonoConfig } from './configTypes'
@@ -62,17 +62,25 @@ interface ConfigProviderProps {
 
 export function ConfigProvider({ children }: ConfigProviderProps) {
   const [config, setConfig] = useState<KymonoConfig>(loadConfig)
+  // The latest config, readable outside of render: writes are computed from it and
+  // persisted right away, instead of from inside a state updater (which must stay pure).
+  const latest = useRef(config)
+
+  const apply = useCallback((next: KymonoConfig) => {
+    latest.current = next
+    setConfig(next)
+  }, [])
 
   // Listen for storage events from other tabs
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) {
-        setConfig(loadConfig())
+        apply(loadConfig())
       }
     }
     window.addEventListener('storage', handleStorage)
     return () => window.removeEventListener('storage', handleStorage)
-  }, [])
+  }, [apply])
 
   const getValue = useCallback(
     <T,>(path: string, defaultValue: T): T => {
@@ -81,18 +89,19 @@ export function ConfigProvider({ children }: ConfigProviderProps) {
     [config]
   )
 
-  const setValue = useCallback((path: string, value: unknown) => {
-    setConfig((prev) => {
-      const newConfig = setValueInConfig(prev, path, value)
-      saveConfig(newConfig)
-      return newConfig
-    })
-  }, [])
+  const setValue = useCallback(
+    (path: string, value: unknown) => {
+      const next = setValueInConfig(latest.current, path, value)
+      saveConfig(next)
+      apply(next)
+    },
+    [apply]
+  )
 
   const resetConfig = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY)
-    setConfig({})
-  }, [])
+    apply({})
+  }, [apply])
 
   const contextValue = useMemo(
     () => ({ config, getValue, setValue, resetConfig }),

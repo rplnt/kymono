@@ -21,13 +21,28 @@ describe('buildSearchIndex', () => {
     expect(index.wordToIds['world']).toEqual(['id1', 'id3'])
   })
 
-  it('ignores short words', () => {
+  it('ignores single-character words', () => {
     const items: Array<[string, string]> = [['A to B', 'id1']]
     const index = buildSearchIndex(items)
 
-    // Short words (< 3 chars) should not be indexed
+    // Words need at least 2 characters to be indexed
     expect(index.prefixIndex['a']).toBeUndefined()
-    expect(index.prefixIndex['to']).toBeUndefined()
+    expect(index.prefixIndex['b']).toBeUndefined()
+    expect(index.prefixIndex['to']).toEqual(['to'])
+  })
+
+  it('indexes numbers', () => {
+    const index = buildSearchIndex([['Jazz 2024', 'id1']])
+
+    expect(searchIndex(index, '2024')).toEqual(['id1'])
+    expect(searchIndex(index, '20')).toEqual(['id1'])
+  })
+
+  it('strips diacritics beyond the Slovak alphabet', () => {
+    const index = buildSearchIndex([['Mañana öl', 'id1']])
+
+    expect(searchIndex(index, 'manana')).toEqual(['id1'])
+    expect(searchIndex(index, 'ol')).toEqual(['id1'])
   })
 
   it('normalizes Slovak characters', () => {

@@ -4,6 +4,9 @@ import { CONFIG_PATHS } from '@/config'
 
 type State = 'idle' | 'pulling' | 'refreshing'
 
+const THRESHOLD_PX = 110
+const MAX_PULL_PX = 160
+
 export function usePullToRefresh(onRefresh?: () => Promise<void> | void): void {
   const [enabled] = useConfigValue(CONFIG_PATHS.PULL_TO_REFRESH)
   const callbackRef = useRef(onRefresh)
@@ -26,17 +29,18 @@ export function usePullToRefresh(onRefresh?: () => Promise<void> | void): void {
     document.body.style.overscrollBehaviorY = 'contain'
 
     let state: State = 'idle'
+    // True while a touch that began at the top of the page is in progress. Only such
+    // a touch can become a pull; one that merely scrolls up to the top never does.
+    let tracking = false
     let startY = 0
     let currentPull = 0
-    const threshold = 110
-    const maxPull = 160
 
     const updateIndicator = () => {
       if (state === 'pulling') {
         indicator.className = 'pulling'
         indicator.style.height = `${currentPull}px`
         indicator.innerHTML =
-          currentPull >= threshold
+          currentPull >= THRESHOLD_PX
             ? '<span class="pull-text">release to refresh</span>'
             : '<span class="pull-text">pull to refresh</span>'
       } else if (state === 'refreshing') {
@@ -50,64 +54,73 @@ export function usePullToRefresh(onRefresh?: () => Promise<void> | void): void {
       }
     }
 
+    const cancelPull = () => {
+      if (state !== 'pulling') return
+      state = 'idle'
+      currentPull = 0
+      updateIndicator()
+    }
+
     const onTouchStart = (e: TouchEvent) => {
-      if (state !== 'idle' || window.scrollY > 0) return
-      startY = e.touches[0].clientY
+      tracking = state === 'idle' && window.scrollY <= 0
+      if (tracking) startY = e.touches[0].clientY
     }
 
     const onTouchMove = (e: TouchEvent) => {
-      if (state === 'refreshing') return
-      if (state === 'idle' && window.scrollY > 0) return
+      if (!tracking || state === 'refreshing') return
 
       const deltaY = e.touches[0].clientY - startY
       if (deltaY <= 0) {
-        if (state === 'pulling') {
-          state = 'idle'
-          currentPull = 0
-          updateIndicator()
-        }
+        cancelPull()
         return
       }
 
       e.preventDefault()
       state = 'pulling'
-      currentPull = Math.min(deltaY, maxPull)
+      currentPull = Math.min(deltaY, MAX_PULL_PX)
       updateIndicator()
     }
 
     const onTouchEnd = async () => {
+      tracking = false
       if (state !== 'pulling') return
-
-      if (currentPull >= threshold) {
-        state = 'refreshing'
-        currentPull = 0
-        updateIndicator()
-        try {
-          if (callbackRef.current) {
-            await callbackRef.current()
-          } else {
-            window.location.reload()
-          }
-        } catch {
-          // ignore refresh errors
-        }
-        state = 'idle'
-        updateIndicator()
-      } else {
-        state = 'idle'
-        currentPull = 0
-        updateIndicator()
+      if (currentPull < THRESHOLD_PX) {
+        cancelPull()
+        return
       }
+
+      state = 'refreshing'
+      currentPull = 0
+      updateIndicator()
+      try {
+        if (callbackRef.current) {
+          await callbackRef.current()
+        } else {
+          window.location.reload()
+        }
+      } catch {
+        // ignore refresh errors
+      }
+      state = 'idle'
+      updateIndicator()
+    }
+
+    // The system took over the gesture: nothing was released, so nothing refreshes
+    const onTouchCancel = () => {
+      tracking = false
+      cancelPull()
     }
 
     document.addEventListener('touchstart', onTouchStart, { passive: true })
     document.addEventListener('touchmove', onTouchMove, { passive: false })
     document.addEventListener('touchend', onTouchEnd)
+    document.addEventListener('touchcancel', onTouchCancel)
 
     return () => {
       document.removeEventListener('touchstart', onTouchStart)
       document.removeEventListener('touchmove', onTouchMove)
       document.removeEventListener('touchend', onTouchEnd)
+      document.removeEventListener('touchcancel', onTouchCancel)
       indicator.remove()
       document.body.style.overscrollBehaviorY = ''
     }

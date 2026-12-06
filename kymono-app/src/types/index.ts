@@ -8,8 +8,8 @@ export interface SettingTemplate {
 export interface SettingOption {
   name: string
   description: string
-  type: 'int' | 'float' | 'string' | 'boolean' | 'enum' | 'moduleOrder' | 'modules'
-  value: number | string | boolean | string[]
+  type: 'boolean' | 'enum' | 'modules'
+  value: string | boolean | string[]
 }
 
 export interface ConfigJson {
@@ -128,6 +128,24 @@ export interface NodeData {
   views: number
   givenK: boolean
   bookmarked: boolean
+  /** The reader's role in the node ('master', 'op', ...), empty when they have none */
+  permission: string
+}
+
+/** A node as its configuration form needs it (see parseConfigureJson) */
+export interface NodeConfiguration {
+  /** The node as the side panel shows it */
+  node: NodeData
+  id: string
+  name: string
+  content: string
+  parentId: string
+  /** The title and the parent may be changed */
+  canConfigure: boolean
+  canEditContent: boolean
+  /** The content is source code (a template), which the server must store untouched */
+  isCode: boolean
+  anticsrf?: string
 }
 
 // Node comment/child types

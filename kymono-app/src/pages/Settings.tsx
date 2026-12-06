@@ -4,8 +4,8 @@ import { useConfig } from '@/contexts'
 import { CONFIG_PATHS, CONFIG_DEFAULTS, DEFAULT_MODULE_ORDER } from '@/config'
 import { useTitle } from '@/utils/useTitle'
 
-function d(path: string): number | string | boolean | string[] {
-  return CONFIG_DEFAULTS[path] as number | string | boolean | string[]
+function d(path: string): SettingOption['value'] {
+  return CONFIG_DEFAULTS[path] as SettingOption['value']
 }
 
 const settingsConfig: ConfigJson = {
@@ -50,6 +50,12 @@ const settingsConfig: ConfigJson = {
           description: 'Resize images to fit screen width',
           type: 'boolean',
           value: d(CONFIG_PATHS.RESPONSIVE_IMAGES),
+        },
+        {
+          name: 'imageViewer',
+          description: 'Tap images to open in a viewer',
+          type: 'boolean',
+          value: d(CONFIG_PATHS.IMAGE_VIEWER),
         },
         {
           name: 'pullToRefresh',
@@ -179,7 +185,7 @@ const MODULE_CONFIG: { id: string; label: string; enabledPath: string; orderPath
   },
 ]
 
-type SettingValue = string | number | boolean | string[]
+type SettingValue = SettingOption['value']
 
 function ModuleControl() {
   const { getValue, setValue: setConfigValue } = useConfig()
@@ -266,44 +272,6 @@ function SettingControl({ category, option }: SettingControlProps) {
   }
 
   switch (option.type) {
-    case 'int':
-      return (
-        <input
-          type="number"
-          step="1"
-          value={String(value)}
-          onChange={(e) => handleChange(parseInt(e.target.value, 10) || 0)}
-          className="setting-input"
-        />
-      )
-
-    case 'float': {
-      const options = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5]
-      return (
-        <select
-          value={Number(value) || 1}
-          onChange={(e) => handleChange(parseFloat(e.target.value))}
-          className="setting-select"
-        >
-          {options.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt}
-            </option>
-          ))}
-        </select>
-      )
-    }
-
-    case 'string':
-      return (
-        <input
-          type="text"
-          value={String(value)}
-          onChange={(e) => handleChange(e.target.value)}
-          className="setting-input"
-        />
-      )
-
     case 'boolean':
       return (
         <input

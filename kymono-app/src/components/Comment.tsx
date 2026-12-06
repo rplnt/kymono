@@ -1,28 +1,25 @@
-import { useState, useCallback, memo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { memo } from 'react'
 import type { NodeComment } from '@/types'
 import { useCurrentNode, useConfigValue, useFriends, useUser } from '@/contexts'
-import { giveKarma, scrollToElement } from '@/utils'
+import { scrollToElement } from '@/utils'
+import { useContentLinks } from '@/utils/useContentLinks'
+import { useGiveK } from '@/utils/useGiveK'
 import { CONFIG_PATHS } from '@/config'
+import { UserAvatar } from '@/components/Avatar'
+import { GiveKButton } from '@/components/GiveK'
+import { NodeLink } from '@/components/NodeLink'
 import { Timestamp } from '@/components/Timestamp'
+import { getCommentIndent } from '@/components/commentIndent'
 
-export function getCommentIndent(level: number): number {
-  // Logarithmic indent: each level adds less than the previous
-  // e.g. 24, 20, 16, 13, 11, 9, 8, 7, 6, 5, 4, 4, 3, 3, 3...
-  let indent = 0
-  for (let i = 0; i < level; i++) {
-    indent += Math.max(Math.round(24 * Math.pow(0.82, i)), 3)
-  }
-  return indent
+const stopPropagation = (e: React.MouseEvent) => e.stopPropagation()
+
+function scrollToComment(commentId: string) {
+  const el = document.getElementById(`comment-${commentId}`)
+  if (el) scrollToElement(el)
 }
 
-const CommentContent = memo(function CommentContent({
-  html,
-  onClick,
-}: {
-  html: string
-  onClick: (e: React.MouseEvent) => void
-}) {
+const CommentContent = memo(function CommentContent({ html }: { html: string }) {
+  const onClick = useContentLinks()
   return (
     <div className="comment-content" dangerouslySetInnerHTML={{ __html: html }} onClick={onClick} />
   )
@@ -32,79 +29,36 @@ export interface CommentProps {
   comment: NodeComment
   level: number
   collapsed: 'body' | 'subtree' | undefined
-  onToggleCollapse: () => void
-  onPrev: (() => void) | null
-  onNext: (() => void) | null
+  /** Must be stable between renders: a thread re-renders only the comments whose props change. */
+  onToggleCollapse: (commentId: string, hasChildren: boolean) => void
+  /** Targets of the prev/next toolbar buttons; null disables the button. */
+  prevId: string | null
+  nextId: string | null
 }
 
-export function Comment({
+export const Comment = memo(function Comment({
   comment,
   level,
   collapsed,
   onToggleCollapse,
-  onPrev,
-  onNext,
+  prevId,
+  nextId,
 }: CommentProps) {
-  const navigate = useNavigate()
   const { userId } = useUser()
   const { isFriend } = useFriends()
   const { anticsrf } = useCurrentNode()
   const [showCommentToolbar] = useConfigValue<boolean>(CONFIG_PATHS.COMMENT_TOOLBAR)
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
+  const k = useGiveK(comment.id, anticsrf)
 
-  const [kState, setKState] = useState<'idle' | 'sending' | 'ok' | 'error' | 'nehul' | 'neda-sa'>(
-    'idle'
+  const displayKarma = comment.karma + k.given
+  const authorClass =
+    comment.creatorId === userId ? ' is-self' : isFriend(comment.creatorId) ? ' is-friend' : ''
+  const kBtn = (
+    <span className="toolbar-k-right">
+      <GiveKButton given={comment.givenK} state={k.state} onGive={k.give} />
+    </span>
   )
-  const [karmaOffset, setKarmaOffset] = useState(0)
-
-  const handleGiveK = async () => {
-    if (kState !== 'idle') return
-    setKState('sending')
-    try {
-      const result = await giveKarma(comment.id, anticsrf)
-      setKState(result)
-      if (result === 'ok') {
-        setKarmaOffset(1)
-      }
-    } catch {
-      setKState('error')
-    }
-  }
-
-  const handleContentClick = useCallback(
-    (e: React.MouseEvent) => {
-      const target = e.target as HTMLElement
-      const anchor = target.closest('a')
-      if (!anchor) return
-
-      const href = anchor.getAttribute('href')
-      if (!href) return
-
-      const match = href.match(/^\/id\/(\d+)/)
-      if (match) {
-        e.preventDefault()
-        navigate(`/id/${match[1]}`)
-      }
-    },
-    [navigate]
-  )
-
-  const displayKarma = comment.karma + karmaOffset
-
-  const kBtn =
-    comment.givenK || kState === 'ok' ? (
-      <span className="give-k-given">k given</span>
-    ) : kState === 'nehul' ? (
-      <span className="give-k-err">nehul</span>
-    ) : kState === 'neda-sa' ? (
-      <span className="give-k-err">neda sa</span>
-    ) : kState === 'error' ? (
-      <span className="give-k-err">err</span>
-    ) : (
-      <button className="give-k-btn" onClick={handleGiveK} disabled={kState === 'sending'}>
-        give k
-      </button>
-    )
 
   return (
     <div
@@ -112,39 +66,20 @@ export function Comment({
       className={`comment${comment.isOrphan ? ' comment-orphan' : ''}`}
       style={{ marginLeft: `${getCommentIndent(level)}px` }}
     >
-      <div className="comment-header" onClick={onToggleCollapse}>
-        {comment.creatorImageUrl ? (
-          <img
-            src={comment.creatorImageUrl}
-            alt=""
-            className="comment-avatar avatar-img"
-            onClick={(e) => {
-              e.stopPropagation()
-              navigate(`/id/${comment.creatorId}`)
-            }}
-          />
-        ) : (
-          <div
-            className="comment-avatar comment-avatar-placeholder"
-            onClick={(e) => {
-              e.stopPropagation()
-              navigate(`/id/${comment.creatorId}`)
-            }}
-          />
-        )}
+      <div
+        className="comment-header"
+        onClick={() => onToggleCollapse(comment.id, comment.childrenCount > 0)}
+      >
+        <UserAvatar userId={comment.creatorId} imageUrl={comment.creatorImageUrl} />
         <div className="comment-meta">
           <div className="comment-meta-line">
-            <a
-              href={`#/id/${comment.creatorId}`}
-              className={`comment-author${comment.creatorId === userId ? ' is-self' : isFriend(comment.creatorId) ? ' is-friend' : ''}`}
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                navigate(`/id/${comment.creatorId}`)
-              }}
+            <NodeLink
+              id={comment.creatorId}
+              className={`comment-author${authorClass}`}
+              onClick={stopPropagation}
             >
               {comment.owner}
-            </a>
+            </NodeLink>
             <Timestamp
               createdAt={comment.createdAt}
               updatedAt={comment.updatedAt}
@@ -159,50 +94,42 @@ export function Comment({
             )}
             {comment.isHardlink && <span className="comment-badge comment-hardlink">link</span>}
           </div>
-          <a
-            href={`#/id/${comment.id}`}
-            className="comment-title"
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              navigate(`/id/${comment.id}`)
-            }}
-          >
+          <NodeLink id={comment.id} className="comment-title" onClick={stopPropagation}>
             {comment.name || `node ${comment.id}`}
-          </a>
+          </NodeLink>
         </div>
       </div>
       {!collapsed && (
         <div className="comment-body">
-          <CommentContent html={comment.content} onClick={handleContentClick} />
+          <CommentContent html={comment.content} />
         </div>
       )}
       {!showCommentToolbar ? (
-        <div className="comment-toolbar">
-          <span className="toolbar-k-right">{kBtn}</span>
-        </div>
+        <div className="comment-toolbar">{kBtn}</div>
       ) : (
         <div className="comment-toolbar">
-          <button className="toolbar-btn" disabled={!onPrev} onClick={() => onPrev?.()}>
+          <button
+            className="toolbar-btn"
+            disabled={!prevId}
+            onClick={() => prevId && scrollToComment(prevId)}
+          >
             prev
+          </button>
+          <span className="toolbar-sep">|</span>
+          <button className="toolbar-btn" onClick={() => scrollToComment(comment.id)}>
+            up
           </button>
           <span className="toolbar-sep">|</span>
           <button
             className="toolbar-btn"
-            onClick={() => {
-              const el = document.getElementById(`comment-${comment.id}`)
-              if (el) scrollToElement(el)
-            }}
+            disabled={!nextId}
+            onClick={() => nextId && scrollToComment(nextId)}
           >
-            up
-          </button>
-          <span className="toolbar-sep">|</span>
-          <button className="toolbar-btn" disabled={!onNext} onClick={() => onNext?.()}>
             next
           </button>
-          <span className="toolbar-k-right">{kBtn}</span>
+          {kBtn}
         </div>
       )}
     </div>
   )
-}
+})

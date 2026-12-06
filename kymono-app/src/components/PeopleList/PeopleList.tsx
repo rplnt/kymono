@@ -1,14 +1,13 @@
 import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
 import type { Person } from '@/types'
+import { NodeLink } from '@/components/NodeLink'
 
 interface PeopleListProps {
   people: Person[]
   onNavigate?: () => void
 }
 
-export function PeopleList({ people, onNavigate: onNav }: PeopleListProps) {
-  const navigate = useNavigate()
+export function PeopleList({ people, onNavigate }: PeopleListProps) {
   const [expanded, setExpanded] = useState(false)
 
   const others = useMemo(
@@ -31,18 +30,9 @@ export function PeopleList({ people, onNavigate: onNav }: PeopleListProps) {
       {expanded && (
         <div className="people-list">
           {others.map((p) => (
-            <a
-              key={p.userId}
-              href={`#/id/${p.userId}`}
-              className="people-name"
-              onClick={(e) => {
-                e.preventDefault()
-                navigate(`/id/${p.userId}`)
-                onNav?.()
-              }}
-            >
+            <NodeLink key={p.userId} id={p.userId} className="people-name" onClick={onNavigate}>
               {p.login}
-            </a>
+            </NodeLink>
           ))}
         </div>
       )}

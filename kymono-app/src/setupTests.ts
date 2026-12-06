@@ -1,28 +1,39 @@
 import '@testing-library/jest-dom'
 import { TextEncoder, TextDecoder } from 'util'
+import { clearApiCache } from '@/utils/api'
+import { clearHistoryState } from '@/utils/historyStateStore'
+import { clearScrollPositions } from '@/utils/scrollPositions'
 
-// Polyfill for JSDOM
-Object.assign(global, { TextEncoder, TextDecoder })
+// Polyfills for jsdom
+Object.assign(globalThis, { TextEncoder, TextDecoder })
 
-// Mock fetch globally
-global.fetch = jest.fn(() =>
-  Promise.resolve({
-    ok: true,
-    text: () => Promise.resolve(''),
-    json: () => Promise.resolve({}),
-  })
-) as jest.Mock
-
-// Reset fetch mock before each test
-beforeEach(() => {
-  ;(global.fetch as jest.Mock).mockClear()
-})
-
-// Mock localStorage
-const localStorageMock = {
-  getItem: jest.fn(),
-  setItem: jest.fn(),
-  removeItem: jest.fn(),
-  clear: jest.fn(),
+if (typeof AbortSignal.timeout !== 'function') {
+  AbortSignal.timeout = (ms: number) => {
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), ms)
+    return controller.signal
+  }
 }
-Object.defineProperty(window, 'localStorage', { value: localStorageMock })
+
+// jsdom has no layout: scrolling is a no-op that would otherwise log "not implemented"
+window.scrollTo = jest.fn() as unknown as typeof window.scrollTo
+
+beforeEach(() => {
+  // Real (jsdom) localStorage, wiped per test, so storage-backed code runs for real
+  localStorage.clear()
+  // api.ts keeps a module-level response cache
+  clearApiCache()
+  // ...and useHistoryState keeps per-history-entry page state
+  clearHistoryState()
+  clearScrollPositions()
+  document.querySelectorAll('script[id^="kymono."]').forEach((el) => el.remove())
+  document.title = ''
+  window.location.hash = ''
+
+  // No network by default: a test that fetches must install mockBackend() (src/test/mockBackend.ts)
+  globalThis.fetch = jest.fn((input: RequestInfo | URL) =>
+    Promise.reject(
+      new Error(`Unexpected fetch in test (no mockBackend installed): ${String(input)}`)
+    )
+  ) as unknown as typeof fetch
+})

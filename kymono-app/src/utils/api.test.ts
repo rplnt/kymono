@@ -1,120 +1,187 @@
-import { parseBookmarksXml, parseMpnXml } from './api'
+import { deferred, jsonScript, mockBackend } from '@/test/mockBackend'
+import type { MockResponse } from '@/test/mockBackend'
+import { nodeResponse, rawKItems, rawMail, rawPerson, rawSubmission } from '@/test/fixtures'
+import { config } from '@/config'
+import {
+  fetchBookmarksData,
+  fetchFriendsSubmissions,
+  fetchKData,
+  fetchMailData,
+  fetchMpnData,
+  fetchNodeData,
+  fetchPeopleData,
+  giveKarma,
+  submitComment,
+  toggleBookmark,
+} from './api'
 
-describe('parseBookmarksXml', () => {
-  it('parses bookmark categories', () => {
-    const xml = `
-      <category name="Test Category" unread="5">
-        <bookmark node="123" unread="3" desc="yes" visit="2024-03-15 14:30:00">Test Bookmark</bookmark>
-        <bookmark node="456" unread="0" desc="no" visit="2024-03-14 10:00:00">Another Bookmark</bookmark>
-      </category>
-    `
+const kPath = `${config.base}${config.templates.k}`
+const peoplePath = `${config.base}${config.templates.people}`
 
-    const result = parseBookmarksXml(xml)
+describe('cached fetches', () => {
+  it('serves repeat calls from cache and refetches when forced', async () => {
+    const backend = mockBackend({ k: rawKItems(2) })
 
-    expect(result).toHaveLength(1)
-    expect(result[0].name).toBe('Test Category')
-    expect(result[0].unread).toBe(5)
-    expect(result[0].bookmarks).toHaveLength(2)
+    expect((await fetchKData()).items).toHaveLength(2)
+    await fetchKData()
+    expect(backend.gets(kPath)).toHaveLength(1)
 
-    const first = result[0].bookmarks[0]
-    expect(first.node).toBe('123')
-    expect(first.name).toBe('Test Bookmark')
-    expect(first.unread).toBe(3)
-    expect(first.hasDescendants).toBe(true)
-
-    const second = result[0].bookmarks[1]
-    expect(second.unread).toBe(0)
-    expect(second.hasDescendants).toBe(false)
+    backend.data.k = rawKItems(3)
+    expect((await fetchKData(true)).items).toHaveLength(3)
+    expect(backend.gets(kPath)).toHaveLength(2)
   })
 
-  it('skips empty categories', () => {
-    const xml = `
-      <category name="Empty" unread="0"></category>
-      <category name="Has Items" unread="1">
-        <bookmark node="123" unread="1">Item</bookmark>
-      </category>
-    `
+  it('expires cache entries after a minute', async () => {
+    const backend = mockBackend({ k: rawKItems(1) })
+    const now = jest.spyOn(Date, 'now')
 
-    const result = parseBookmarksXml(xml)
+    now.mockReturnValue(1_000_000)
+    await fetchKData()
+    now.mockReturnValue(1_000_000 + 59_000)
+    await fetchKData()
+    expect(backend.gets(kPath)).toHaveLength(1)
 
-    expect(result).toHaveLength(1)
-    expect(result[0].name).toBe('Has Items')
+    now.mockReturnValue(1_000_000 + 61_000)
+    await fetchKData()
+    expect(backend.gets(kPath)).toHaveLength(2)
+    now.mockRestore()
   })
 
-  it('sanitizes HTML in bookmark names', () => {
-    const xml = `
-      <category name="Test" unread="0">
-        <bookmark node="1" unread="0"><b>Bold</b> and <font color="red">red</font></bookmark>
-      </category>
-    `
+  it('shares one request between concurrent callers', async () => {
+    const backend = mockBackend({ people: [rawPerson()] })
 
-    const result = parseBookmarksXml(xml)
+    const [nodes, users] = await Promise.all([fetchMpnData(), fetchPeopleData()])
 
-    expect(result[0].bookmarks[0].nameHtml).toContain('<b>Bold</b>')
-    expect(result[0].bookmarks[0].nameHtml).toContain('style="color:red"')
+    expect(backend.gets(peoplePath)).toHaveLength(1)
+    expect(nodes).toEqual([{ id: '400', name: 'Parent node', count: 1 }])
+    expect(users[0].login).toBe('author')
   })
 
-  it('strips unsafe color values', () => {
-    const xml = `
-      <category name="Test" unread="0">
-        <bookmark node="1" unread="0"><span style="color: url(javascript:alert(1))">XSS</span></bookmark>
-      </category>
-    `
+  it('rejects on HTTP errors and on pages without the payload', async () => {
+    const backend = mockBackend()
+    backend.on(kPath, () => ({ status: 500 }))
+    await expect(fetchKData()).rejects.toThrow('500')
 
-    const result = parseBookmarksXml(xml)
+    backend.on(kPath, () => ({ body: '<html>login required</html>' }))
+    await expect(fetchKData()).rejects.toThrow('Failed to parse k data')
+  })
 
-    // Should not contain the unsafe color
-    expect(result[0].bookmarks[0].nameHtml).not.toContain('javascript')
-    expect(result[0].bookmarks[0].nameHtml).not.toContain('url(')
+  it('does not cache a failed request', async () => {
+    const backend = mockBackend({ bookmarks: [] })
+    let fail = true
+    backend.on(`${config.base}${config.templates.bookmarks}`, () =>
+      fail ? { status: 503 } : undefined
+    )
+
+    await expect(fetchBookmarksData()).rejects.toThrow()
+    fail = false
+    await expect(fetchBookmarksData()).resolves.toEqual([])
   })
 })
 
-describe('parseMpnXml', () => {
-  it('parses MPN data and aggregates counts', () => {
-    const xml = `
-      <mpn>
-        <user id="1">Node One</user>
-        <user id="2">Node Two</user>
-        <user id="1">Node One</user>
-        <user id="1">Node One</user>
-      </mpn>
-    `
+describe('fetchNodeData', () => {
+  it('returns the parsed node, children and CSRF token', async () => {
+    mockBackend({ nodes: { '500': nodeResponse({ node_name: 'N' }, [{ node_content: 'c' }]) } })
 
-    const result = parseMpnXml(xml)
+    const result = await fetchNodeData('500')
 
-    expect(result).toHaveLength(2)
-
-    // First node should have count 3
-    const node1 = result.find((n) => n.id === '1')
-    expect(node1?.name).toBe('Node One')
-    expect(node1?.count).toBe(3)
-
-    // Second node should have count 1
-    const node2 = result.find((n) => n.id === '2')
-    expect(node2?.name).toBe('Node Two')
-    expect(node2?.count).toBe(1)
+    expect(result.node.name).toBe('N')
+    expect(result.children.map((c) => c.content)).toEqual(['c'])
+    expect(result.anticsrf).toBe('test-anticsrf')
   })
 
-  it('preserves insertion order', () => {
-    const xml = `
-      <mpn>
-        <user id="3">Third</user>
-        <user id="1">First</user>
-        <user id="2">Second</user>
-      </mpn>
-    `
+  it('reports missing permissions distinctly', async () => {
+    mockBackend()
+    await expect(fetchNodeData('999')).rejects.toThrow("don't have permissions")
+  })
+})
 
-    const result = parseMpnXml(xml)
+describe('fetchMailData', () => {
+  it('returns messages with the read flag and the CSRF token', async () => {
+    mockBackend({ mail: [rawMail({ mail_read: 'no' })] })
 
-    // Order should be based on first appearance
-    expect(result[0].id).toBe('3')
-    expect(result[1].id).toBe('1')
-    expect(result[2].id).toBe('2')
+    const { messages, anticsrf } = await fetchMailData()
+
+    expect(messages[0]).toMatchObject({ fromId: '2000', toId: '1000', text: 'hello', read: false })
+    expect(anticsrf).toBe('test-anticsrf')
+  })
+})
+
+describe('writes', () => {
+  it('treats the redirect after a comment as success and an HTTP error as failure', async () => {
+    const backend = mockBackend()
+    await expect(submitComment('500', 't', 'c', 'tok')).resolves.toBeUndefined()
+
+    backend.on('/id/500', () => ({ status: 500 }))
+    await expect(submitComment('500', 't', 'c', 'tok')).rejects.toThrow('500')
   })
 
-  it('handles empty XML', () => {
-    const xml = '<mpn></mpn>'
-    const result = parseMpnXml(xml)
-    expect(result).toEqual([])
+  it('maps K responses to ok / nehul / neda-sa', async () => {
+    const backend = mockBackend()
+    expect(await giveKarma('5', 'tok')).toBe('ok')
+
+    backend.on('/id/5/', () => ({ body: 'node uz si Kcko udelil. uz to nehul' }))
+    expect(await giveKarma('5', 'tok')).toBe('nehul')
+
+    backend.on('/id/5/', () => ({ body: 'na vykonanie tohto skutku musis byt prihlaseny' }))
+    expect(await giveKarma('5', 'tok')).toBe('neda-sa')
+  })
+
+  it('drops the cached bookmark list after booking a node', async () => {
+    const backend = mockBackend({ bookmarks: [] })
+    const bookmarksPath = `${config.base}${config.templates.bookmarks}`
+    await fetchBookmarksData()
+
+    await toggleBookmark('5', false, 'tok')
+    await fetchBookmarksData()
+
+    expect(backend.gets(bookmarksPath)).toHaveLength(2)
+  })
+
+  it('sends book or unbook depending on the current state', async () => {
+    const backend = mockBackend()
+
+    expect(await toggleBookmark('5', false, 'tok')).toBe(true)
+    expect(await toggleBookmark('5', true, 'tok')).toBe(false)
+    expect(backend.posts('/id/5/').map((r) => r.form.event)).toEqual(['book', 'unbook'])
+  })
+})
+
+describe('forced refreshes', () => {
+  const submissionsPath = `${config.base}${config.templates.friendsSubmissions}`
+  const page = (ids: string[]) => ({
+    body: jsonScript(
+      'kymono.friendsSubmissions',
+      ids.map((node_id) => rawSubmission({ node_id }))
+    ),
+  })
+
+  it('share one request between concurrent callers', async () => {
+    // Pull-to-refresh on Home remounts every module with forceRefresh, and three of
+    // them (friends submissions, hot nodes, latest submissions) read the same endpoint.
+    const backend = mockBackend()
+
+    await Promise.all([
+      fetchFriendsSubmissions(true),
+      fetchFriendsSubmissions(true),
+      fetchFriendsSubmissions(true),
+    ])
+
+    expect(backend.gets(submissionsPath)).toHaveLength(1)
+  })
+
+  it('are not overwritten in the cache by an older request that finishes later', async () => {
+    const backend = mockBackend()
+    const slow = deferred<MockResponse>()
+    const responses = [() => slow.promise, () => page(['fresh'])]
+    backend.on(submissionsPath, () => responses.shift()?.())
+
+    const stale = fetchFriendsSubmissions() // started first, answered last
+    const fresh = await fetchFriendsSubmissions(true)
+    slow.resolve(page(['stale']))
+    await stale
+
+    expect(fresh.map((s) => s.id)).toEqual(['fresh'])
+    expect((await fetchFriendsSubmissions()).map((s) => s.id)).toEqual(['fresh'])
   })
 })

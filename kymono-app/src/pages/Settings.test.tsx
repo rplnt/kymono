@@ -1,0 +1,76 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { mockBackend } from '@/test/mockBackend'
+import { renderApp } from '@/test/render'
+import { CONFIG_STORAGE_KEY } from '@/utils/configStorage'
+
+const stored = () => JSON.parse(localStorage.getItem(CONFIG_STORAGE_KEY) || '{}')
+const row = (description: string) =>
+  screen.getByText(description).closest('.setting-row') as HTMLElement
+const moduleLabels = () =>
+  Array.from(document.querySelectorAll('.setting-order-label')).map((el) => el.textContent)
+
+describe('Settings page', () => {
+  beforeEach(() => mockBackend())
+
+  it('shows defaults and stores a toggled option', async () => {
+    renderApp('/settings')
+    const checkbox = within(row('Display full timestamps')).getByRole('checkbox')
+    expect(checkbox).not.toBeChecked()
+
+    await userEvent.click(checkbox)
+
+    expect(checkbox).toBeChecked()
+    expect(stored().global.fullTimestamps).toBe(true)
+  })
+
+  it('stores a choice from a list', async () => {
+    renderApp('/settings')
+
+    await userEvent.selectOptions(
+      within(row('Screen to show when KyMoNo is started')).getByRole('combobox'),
+      'K'
+    )
+
+    expect(stored().global.defaultScreen).toBe('K')
+  })
+
+  it('applies the font size to the page', async () => {
+    renderApp('/settings')
+
+    await userEvent.selectOptions(within(row('Size')).getByRole('combobox'), 'L')
+
+    expect(document.documentElement.style.fontSize).toBe('21px')
+  })
+
+  it('reorders home modules', async () => {
+    renderApp('/settings')
+    expect(moduleLabels().slice(0, 2)).toEqual(['Most Populated Nodes', 'Quick Bookmarks'])
+
+    await userEvent.click(screen.getAllByTitle('Move down')[0])
+
+    expect(moduleLabels().slice(0, 2)).toEqual(['Quick Bookmarks', 'Most Populated Nodes'])
+    expect(stored().home).toMatchObject({ mpnOrder: 1, quickBookmarksOrder: 0 })
+  })
+
+  it('enables and disables a home module', async () => {
+    renderApp('/settings')
+    const toggle = screen.getByText('Fresh K').closest('label') as HTMLElement
+
+    await userEvent.click(within(toggle).getByRole('checkbox'))
+
+    expect(stored().home.freshKEnabled).toBe(true)
+  })
+
+  it('resets the config only after confirmation', async () => {
+    renderApp('/settings')
+    await userEvent.click(within(row('Display full timestamps')).getByRole('checkbox'))
+
+    await userEvent.click(screen.getByText('reset config'))
+    expect(localStorage.getItem(CONFIG_STORAGE_KEY)).not.toBeNull()
+
+    await userEvent.click(screen.getByText('confirm reset'))
+    expect(localStorage.getItem(CONFIG_STORAGE_KEY)).toBeNull()
+    expect(within(row('Display full timestamps')).getByRole('checkbox')).not.toBeChecked()
+  })
+})

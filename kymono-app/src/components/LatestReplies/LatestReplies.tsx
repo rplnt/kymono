@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import type { LatestReply } from '@/types'
+import { NodeLink } from '@/components/NodeLink'
 
 const MAX_PER_GROUP = 3
 
@@ -16,31 +16,24 @@ interface LatestRepliesProps {
   onNavigate?: () => void
 }
 
-function ReplyGroupView({
-  group,
-  onNavigate,
-}: {
-  group: ReplyGroup
-  onNavigate: (id: string) => void
-}) {
+const hideBrokenImage = (e: React.SyntheticEvent<HTMLImageElement>) => {
+  e.currentTarget.style.display = 'none'
+}
+
+function ReplyGroupView({ group, onNavigate }: { group: ReplyGroup; onNavigate?: () => void }) {
   const shown = group.replies.slice(0, MAX_PER_GROUP)
   const extra = group.replies.length - MAX_PER_GROUP
 
-  const handleClick = (e: React.MouseEvent, nodeId: string) => {
-    e.preventDefault()
-    onNavigate(nodeId)
-  }
-
   return (
     <div className="reply-group">
-      <a
-        href={`#/id/${group.parentId}`}
+      <NodeLink
+        id={group.parentId}
         className="reply-group-parent text-fade-right"
-        onClick={(e) => handleClick(e, group.parentId)}
+        onClick={onNavigate}
       >
         <span className="lr-in">in</span>
         {group.parentName}
-      </a>
+      </NodeLink>
       {shown.map((reply) => (
         <div key={reply.id} className="lr-entry">
           <span className="lr-branch">{'\u2514'}</span>
@@ -49,34 +42,23 @@ function ReplyGroupView({
             alt={reply.login}
             title={reply.login}
             className="lr-avatar avatar-img"
-            onError={(e) => {
-              ;(e.target as HTMLImageElement).style.display = 'none'
-            }}
+            onError={hideBrokenImage}
           />
-          <a
-            href={`#/id/${reply.id}`}
-            className="lr-text text-fade-right"
-            onClick={(e) => handleClick(e, reply.id)}
-          >
+          <NodeLink id={reply.id} className="lr-text text-fade-right" onClick={onNavigate}>
             {reply.content}
-          </a>
+          </NodeLink>
         </div>
       ))}
       {extra > 0 && (
-        <a
-          href={`#/id/${group.parentId}`}
-          className="lr-more"
-          onClick={(e) => handleClick(e, group.parentId)}
-        >
+        <NodeLink id={group.parentId} className="lr-more" onClick={onNavigate}>
           +{extra} more
-        </a>
+        </NodeLink>
       )}
     </div>
   )
 }
 
 export function LatestReplies({ replies, lastLoadedAt, onNavigate }: LatestRepliesProps) {
-  const navigate = useNavigate()
   const [showOlder, setShowOlder] = useState(false)
 
   const { newGroups, oldGroups } = useMemo(() => {
@@ -107,11 +89,6 @@ export function LatestReplies({ replies, lastLoadedAt, onNavigate }: LatestRepli
 
   if (newGroups.length === 0 && oldGroups.length === 0) return null
 
-  const handleNavigate = (id: string) => {
-    navigate(`/id/${id}`)
-    onNavigate?.()
-  }
-
   return (
     <div className="latest-replies-section">
       <div className="latest-replies-header">
@@ -120,7 +97,7 @@ export function LatestReplies({ replies, lastLoadedAt, onNavigate }: LatestRepli
 
       <div className="latest-replies-list">
         {newGroups.map((group) => (
-          <ReplyGroupView key={group.parentId} group={group} onNavigate={handleNavigate} />
+          <ReplyGroupView key={group.parentId} group={group} onNavigate={onNavigate} />
         ))}
 
         {oldGroups.length > 0 && (
@@ -131,7 +108,7 @@ export function LatestReplies({ replies, lastLoadedAt, onNavigate }: LatestRepli
             </button>
             {showOlder &&
               oldGroups.map((group) => (
-                <ReplyGroupView key={group.parentId} group={group} onNavigate={handleNavigate} />
+                <ReplyGroupView key={group.parentId} group={group} onNavigate={onNavigate} />
               ))}
           </>
         )}

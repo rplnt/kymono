@@ -1,35 +1,18 @@
 import type { SearchIndex } from '@/types'
 
-// Slovak character normalization map
-const SLOVAK_CHARS: Record<string, string> = {
-  ľ: 'l',
-  š: 's',
-  č: 'c',
-  ť: 't',
-  ž: 'z',
-  ý: 'y',
-  á: 'a',
-  í: 'i',
-  é: 'e',
-  ú: 'u',
-  ä: 'a',
-  ň: 'n',
-  ô: 'o',
-  ř: 'r',
-  ď: 'd',
-}
-
-const RE_SLOVAK = /[ľščťžýáíéúäňôřď]/g
-const RE_SPLIT = /[-_.,\\/;:|+=*&'"@$^]|(&\w+;)/g
-const RE_REMOVE = /[0-9]+|[()[\]<>{}#!?%]/g
+const RE_DIACRITICS = /\p{Diacritic}/gu
+const RE_SPLIT = /[-_.,\\/;:|+=*&'"@$^]/g
+const RE_REMOVE = /[()[\]<>{}#!?%]/g
 
 /**
- * Normalize a string for search (lowercase, remove accents)
+ * Normalize a string for search: lowercase, accents stripped (č -> c),
+ * punctuation turned into word breaks.
  */
 function normalizeText(text: string): string {
   return text
     .toLowerCase()
-    .replace(RE_SLOVAK, (char) => SLOVAK_CHARS[char] || char)
+    .normalize('NFD')
+    .replace(RE_DIACRITICS, '')
     .replace(RE_SPLIT, ' ')
     .replace(RE_REMOVE, '')
 }

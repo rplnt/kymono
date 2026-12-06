@@ -1,11 +1,11 @@
-import { Component } from 'react'
+import { Component, useEffect, useState } from 'react'
 import type { ReactNode, ErrorInfo } from 'react'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Layout } from '@/components/Layout'
-import { Home, Bookmarks, Settings, K, Mail, Node, Module, Starred } from '@/pages'
+import { Home, Bookmarks, Settings, K, Mail, Node, Configure, Module, Starred } from '@/pages'
 import { ConfigProvider, NodeProvider, FriendsProvider, UserProvider, useConfig } from '@/contexts'
 import { config, CONFIG_PATHS } from '@/config'
-import { hasConfig, initConfig } from '@/utils'
+import { hasConfig } from '@/utils'
 
 interface ErrorBoundaryState {
   hasError: boolean
@@ -38,10 +38,16 @@ class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryStat
 }
 
 function IndexRedirect() {
-  const { getValue } = useConfig()
+  const { getValue, setValue } = useConfig()
+  // Decided once per mount: creating the config below must not change the answer
+  // when React renders this component again.
+  const [firstRun] = useState(() => !hasConfig())
 
-  if (!hasConfig()) {
-    initConfig(config.version)
+  useEffect(() => {
+    if (firstRun) setValue(CONFIG_PATHS.VERSION, config.version)
+  }, [firstRun, setValue])
+
+  if (firstRun) {
     return <Navigate to="/settings" replace />
   }
 
@@ -78,6 +84,7 @@ function App() {
                     <Route path="starred" element={<Starred />} />
                     <Route path="module/:moduleId" element={<Module />} />
                     <Route path="id/:nodeId" element={<Node />} />
+                    <Route path="configure/:nodeId" element={<Configure />} />
                     <Route path="*" element={<Navigate to="/home" replace />} />
                   </Route>
                 </Routes>

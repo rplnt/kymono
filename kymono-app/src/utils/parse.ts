@@ -6,11 +6,21 @@ import type {
   NodeData,
   NodeAncestor,
   NodeComment,
+  NodeConfiguration,
   KItem,
+  LatestReply,
+  FriendSubmission,
+  MailMessage,
 } from '@/types'
 import { config } from '@/config'
-import { parseVisitDate } from './date'
-import { stripHtml, sanitizeHtml, applyNl2br, localizeKyberiaLinks } from './html'
+import { parseServerDate, parseVisitDate } from './date'
+import {
+  stripHtml,
+  sanitizeHtml,
+  sanitizeHtmlWithText,
+  applyNl2br,
+  localizeKyberiaLinks,
+} from './html'
 
 export function getImageUrl(nodeId: string): string {
   if (!nodeId || nodeId.length < 2) return ''
@@ -124,6 +134,15 @@ export interface RawNodeResponse {
   children: RawChild[]
 }
 
+/** Emitted by templates/configure.*.tpl */
+export interface RawConfigureResponse {
+  node: RawNode
+  /** The title and the parent may be changed */
+  canConfigure: boolean
+  canEditContent: boolean
+  anticsrf?: string
+}
+
 export interface RawReply {
   node_id: string
   node_name: string
@@ -172,6 +191,20 @@ export interface RawMailMessage {
   mail_read: string
 }
 
+/** The server sends counts as strings or numbers depending on the query. */
+function toInt(value: string | number | null | undefined): number {
+  if (typeof value === 'number') return value
+  return (value && parseInt(value, 10)) || 0
+}
+
+const optionalDate = (value: string | null | undefined): Date | null =>
+  value ? parseServerDate(value) : null
+
+/** User-authored HTML as the app renders it: optional nl2br, kyberia links made app-local. */
+const renderContent = (content: string | undefined, nl2br: unknown): string =>
+  localizeKyberiaLinks(applyNl2br(content || '', nl2br))
+
+/** Count users per node, keeping the order in which the server lists them. */
 export function parseMpnJson(items: RawMpnItem[]): MpnNode[] {
   const nodeMap = new Map<string, { name: string; count: number }>()
 
@@ -217,17 +250,14 @@ export function parseBookmarksJson(categories: RawBookmarkCategory[]): BookmarkC
     if (cat.children.length === 0) continue
 
     const bookmarks: Bookmark[] = cat.children.map((child, index) => {
-      const nameHtml = sanitizeHtml(child.name)
-      const parser = new DOMParser()
-      const doc = parser.parseFromString(`<div>${child.name}</div>`, 'text/html')
-      const name = doc.body.textContent?.trim() || ''
+      const { html: nameHtml, text: name } = sanitizeHtmlWithText(child.name)
 
       return {
         id: `bm-${cat.id || 'uncategorized'}-${index}`,
         node: child.id,
         name,
         nameHtml,
-        unread: typeof child.unread === 'string' ? parseInt(child.unread, 10) : child.unread,
+        unread: toInt(child.unread),
         hasDescendants: child.hasDescendants,
         visitedAt: parseVisitDate(child.lastVisit),
       }
@@ -259,32 +289,50 @@ export function parseNodeJson(
     id: raw.node_id,
     name: stripHtml(raw.node_name || ''),
     nameHtml: sanitizeHtml(raw.node_name || ''),
-    content: localizeKyberiaLinks(applyNl2br(raw.node_content || '', raw.nl2br)),
+    content: renderContent(raw.node_content, raw.nl2br),
     parentId: raw.node_parent,
     parentName: stripHtml(raw.node_parent_name || ''),
     creatorId: raw.node_creator,
     owner: raw.owner || '',
     templateId: raw.template_id,
-    createdAt: new Date(raw.node_created),
-    updatedAt: raw.node_updated ? new Date(raw.node_updated) : null,
-    karma: typeof raw.k === 'string' ? parseInt(raw.k, 10) : raw.k,
+    createdAt: parseServerDate(raw.node_created),
+    updatedAt: optionalDate(raw.node_updated),
+    karma: toInt(raw.k),
     nodeImageUrl: nodeImageUrl || getImageUrl(raw.node_id),
     creatorImageUrl: creatorImageUrl || getImageUrl(raw.node_creator),
     ancestors,
     canWrite,
-    childrenCount:
-      typeof raw.node_children_count === 'string'
-        ? parseInt(raw.node_children_count, 10)
-        : raw.node_children_count || 0,
+    childrenCount: toInt(raw.node_children_count),
     views,
     givenK: raw.given_k === 'yes',
     bookmarked: raw.node_bookmark === 'yes',
+    permission: typeof raw.node_permission === 'string' ? raw.node_permission : '',
+  }
+}
+
+/**
+ * A node as its configuration form needs it: title and content exactly as stored,
+ * markup included, except that line ends are the ones a text field uses.
+ */
+export function parseConfigureJson(raw: RawConfigureResponse): NodeConfiguration {
+  const { node } = raw
+  const link = node.external_link
+  return {
+    node: parseNodeJson(node, false, Number(node.node_views) || 0),
+    id: node.node_id,
+    name: node.node_name ?? '',
+    content: (node.node_content ?? '').replace(/\r\n?/g, '\n'),
+    parentId: node.node_parent,
+    canConfigure: raw.canConfigure === true,
+    canEditContent: raw.canEditContent === true,
+    isCode: typeof link === 'string' && link.includes('template://'),
+    anticsrf: raw.anticsrf || undefined,
   }
 }
 
 export function parseChildJson(raw: RawChild, lastVisit?: Date): NodeComment {
-  const createdAt = new Date(raw.node_created)
-  const updatedAt = raw.node_updated ? new Date(raw.node_updated) : null
+  const createdAt = parseServerDate(raw.node_created)
+  const updatedAt = optionalDate(raw.node_updated)
   const isOrphan = raw.orphan === 1
   const isNew = lastVisit ? createdAt > lastVisit && !isOrphan : false
   const contentChanged = lastVisit && updatedAt ? updatedAt > lastVisit : false
@@ -292,19 +340,16 @@ export function parseChildJson(raw: RawChild, lastVisit?: Date): NodeComment {
   return {
     id: raw.node_id,
     parentId: raw.node_parent,
-    depth: typeof raw.depth === 'string' ? parseInt(raw.depth, 10) : raw.depth,
+    depth: toInt(raw.depth),
     creatorId: raw.node_creator,
     owner: raw.login || '',
     name: stripHtml(raw.node_name || ''),
-    content: localizeKyberiaLinks(applyNl2br(raw.node_content || '', raw.nl2br)),
+    content: renderContent(raw.node_content, raw.nl2br),
     templateId: raw.template_id,
     createdAt,
     updatedAt,
-    karma: typeof raw.k === 'string' ? parseInt(raw.k, 10) : raw.k,
-    childrenCount:
-      typeof raw.node_children_count === 'string'
-        ? parseInt(raw.node_children_count, 10)
-        : raw.node_children_count || 0,
+    karma: toInt(raw.k),
+    childrenCount: toInt(raw.node_children_count),
     creatorImageUrl: getImageUrl(raw.node_creator),
     isNew,
     isOrphan,
@@ -318,19 +363,16 @@ export function parseKItem(raw: RawKItem): KItem {
   return {
     id: raw.node_id,
     name: stripHtml(raw.node_name || ''),
-    content: localizeKyberiaLinks(applyNl2br(raw.node_content || '', raw.nl2br)),
+    content: renderContent(raw.node_content, raw.nl2br),
     parentId: raw.node_parent,
     parentName: stripHtml(raw.parent_name || ''),
     creatorId: raw.node_creator,
     owner: raw.creator || '',
     templateId: raw.template_id,
-    createdAt: new Date(raw.node_created),
-    updatedAt: raw.node_updated ? new Date(raw.node_updated) : null,
-    karma: typeof raw.k === 'string' ? parseInt(raw.k, 10) : raw.k,
-    childrenCount:
-      typeof raw.node_children_count === 'string'
-        ? parseInt(raw.node_children_count, 10)
-        : raw.node_children_count || 0,
+    createdAt: parseServerDate(raw.node_created),
+    updatedAt: optionalDate(raw.node_updated),
+    karma: toInt(raw.k),
+    childrenCount: toInt(raw.node_children_count),
     creatorImageUrl: getImageUrl(raw.node_creator),
     givenK: raw.given_k === 'yes',
   }
@@ -348,9 +390,40 @@ export function parseLastKItem(raw: RawLastKItem): KItem {
     templateId: '',
     createdAt: null,
     updatedAt: null,
-    karma: typeof raw.count === 'string' ? parseInt(raw.count, 10) : raw.count,
+    karma: toInt(raw.count),
     childrenCount: 0,
     creatorImageUrl: getImageUrl(raw.node_creator),
     givenK: raw.given_k === 'yes',
+  }
+}
+
+export function parseReply(raw: RawReply): LatestReply {
+  return {
+    id: raw.node_id,
+    name: stripHtml(raw.node_name || ''),
+    parentId: raw.node_parent,
+    parentName: stripHtml(raw.parent_name || ''),
+    creatorId: raw.node_creator,
+    login: raw.login,
+    creatorImageUrl: raw.creatorImageUrl || getImageUrl(raw.node_creator),
+    content: stripHtml(raw.node_content || ''),
+    createdAt: raw.node_created,
+  }
+}
+
+export function parseSubmission(raw: RawFriendSubmission): FriendSubmission {
+  return { ...parseReply(raw), karma: toInt(raw.k) }
+}
+
+export function parseMailMessage(raw: RawMailMessage): MailMessage {
+  return {
+    id: raw.mail_id,
+    fromId: raw.mail_from,
+    fromName: raw.mail_from_name,
+    toId: raw.mail_to,
+    toName: raw.mail_to_name,
+    text: raw.mail_text,
+    timestamp: raw.mail_timestamp,
+    read: raw.mail_read === 'yes',
   }
 }

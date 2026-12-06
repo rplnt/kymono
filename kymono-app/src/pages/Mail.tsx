@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { memo, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { MailMessage, Person } from '@/types'
 import { useConfigValue, useUser } from '@/contexts'
@@ -11,8 +11,10 @@ import {
   stripHtml,
   sanitizeMailHtml,
 } from '@/utils'
-import type { MailDataResult } from '@/utils'
+import { parseServerDate } from '@/utils/date'
+import { getImageUrl } from '@/utils/parse'
 import { useTitle } from '@/utils/useTitle'
+import { NodeLink } from '@/components/NodeLink'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import { config, CONFIG_PATHS } from '@/config'
 
@@ -23,6 +25,19 @@ interface Conversation {
   messages: MailMessage[]
   hasUnread: boolean
 }
+
+const sentAt = (msg: MailMessage) => parseServerDate(msg.timestamp).getTime()
+
+/**
+ * Unread mail that is new to the signed-in user. A message they sent stays unread
+ * until the recipient opens it, which is nothing new for the sender.
+ */
+const isNewFor = (msg: MailMessage, userId: string | null) => !msg.read && msg.fromId !== userId
+
+const MailBody = memo(function MailBody({ text }: { text: string }) {
+  const html = useMemo(() => sanitizeMailHtml(text), [text])
+  return <div className="mail-body" dangerouslySetInnerHTML={{ __html: html }} />
+})
 
 function groupIntoConversations(messages: MailMessage[], userId: string | null): Conversation[] {
   const map = new Map<string, MailMessage[]>()
@@ -39,7 +54,7 @@ function groupIntoConversations(messages: MailMessage[], userId: string | null):
 
   const conversations: Conversation[] = []
   for (const [otherUserId, msgs] of map) {
-    msgs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    msgs.sort((a, b) => sentAt(b) - sentAt(a))
     const lastMessage = msgs[0]
     const otherUserName =
       lastMessage.fromId === otherUserId ? lastMessage.fromName : lastMessage.toName
@@ -48,14 +63,11 @@ function groupIntoConversations(messages: MailMessage[], userId: string | null):
       otherUserName,
       lastMessage,
       messages: msgs,
-      hasUnread: msgs.some((m) => !m.read),
+      hasUnread: msgs.some((m) => isNewFor(m, userId)),
     })
   }
 
-  conversations.sort(
-    (a, b) =>
-      new Date(b.lastMessage.timestamp).getTime() - new Date(a.lastMessage.timestamp).getTime()
-  )
+  conversations.sort((a, b) => sentAt(b.lastMessage) - sentAt(a.lastMessage))
 
   return conversations
 }
@@ -246,11 +258,6 @@ function NewConversationSearch({
   )
 }
 
-function getImageUrl(id: string) {
-  if (!id || id.length < 2) return ''
-  return `${config.externalBase}/images/nodes/${id[0]}/${id[1]}/${id}.gif`
-}
-
 export function Mail() {
   useTitle('Mail')
   const navigate = useNavigate()
@@ -264,18 +271,25 @@ export function Mail() {
   const [showNewConversation, setShowNewConversation] = useState(false)
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
 
-  const loadData = useCallback(async (force = false) => {
-    setLoading(true)
+  // Identifies the latest load, so an older response cannot replace a newer one
+  const loadIdRef = useRef(0)
+
+  /** `quiet` keeps the current view on screen while loading (used after sending). */
+  const loadData = useCallback(async (force = false, quiet = false) => {
+    const loadId = ++loadIdRef.current
+    if (!quiet) setLoading(true)
     setError(null)
     try {
-      const result: MailDataResult = await fetchMailData(force)
+      const result = await fetchMailData(force)
+      if (loadId !== loadIdRef.current) return
       setMessages(result.messages)
       setAnticsrf(result.anticsrf)
     } catch (err) {
+      if (loadId !== loadIdRef.current) return
       console.error('Failed to load mail:', err)
       setError('Failed to load mail')
     } finally {
-      setLoading(false)
+      if (loadId === loadIdRef.current) setLoading(false)
     }
   }, [])
 
@@ -318,8 +332,8 @@ export function Mail() {
   )
 
   const handleReplySent = useCallback(() => {
-    // Reload mail data after sending
-    loadData(true)
+    // Pick up the sent message without replacing the conversation by a spinner
+    loadData(true, true)
   }, [loadData])
 
   if (loading) {
@@ -353,7 +367,7 @@ export function Mail() {
   }
 
   const formatTimestamp = (ts: string) =>
-    fullTimestamps ? formatDate(new Date(ts)) : formatRelativeString(ts)
+    fullTimestamps ? formatDate(parseServerDate(ts)) : formatRelativeString(ts)
 
   // New conversation search view
   if (showNewConversation) {
@@ -397,16 +411,9 @@ export function Mail() {
             className="mail-avatar avatar-img"
             onClick={() => navigate(`/id/${selectedConversation}`)}
           />
-          <a
-            href={`#/id/${selectedConversation}`}
-            className="conv-header-name"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate(`/id/${selectedConversation}`)
-            }}
-          >
+          <NodeLink id={selectedConversation} className="conv-header-name">
             {activeConversation?.otherUserName || `#${selectedConversation}`}
-          </a>
+          </NodeLink>
           <button className="mail-reload" onClick={() => loadData(true)} title="Reload">
             ↻
           </button>
@@ -427,34 +434,17 @@ export function Mail() {
                     className="mail-avatar avatar-img"
                     onClick={() => navigate(`/id/${msg.fromId}`)}
                   />
-                  <a
-                    href={`#/id/${msg.fromId}`}
-                    className="mail-from"
-                    onClick={(e) => {
-                      e.preventDefault()
-                      navigate(`/id/${msg.fromId}`)
-                    }}
-                  >
+                  <NodeLink id={msg.fromId} className="mail-from">
                     {msg.fromName}
-                  </a>
+                  </NodeLink>
                   <span className="mail-arrow">&rarr;</span>
-                  <a
-                    href={`#/id/${msg.toId}`}
-                    className="mail-to"
-                    onClick={(e) => {
-                      e.preventDefault()
-                      navigate(`/id/${msg.toId}`)
-                    }}
-                  >
+                  <NodeLink id={msg.toId} className="mail-to">
                     {msg.toName}
-                  </a>
-                  {!msg.read && <span className="comment-badge comment-new">NEW</span>}
+                  </NodeLink>
+                  {isNewFor(msg, userId) && <span className="comment-badge comment-new">NEW</span>}
                   <span className="mail-date">{formatTimestamp(msg.timestamp)}</span>
                 </div>
-                <div
-                  className="mail-body"
-                  dangerouslySetInnerHTML={{ __html: sanitizeMailHtml(msg.text) }}
-                />
+                <MailBody text={msg.text} />
               </div>
             ))}
           </div>

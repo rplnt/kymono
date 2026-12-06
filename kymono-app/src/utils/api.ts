@@ -4,25 +4,31 @@ import type {
   Person,
   LatestReply,
   NodeResponse,
+  NodeConfiguration,
   KItem,
   FriendSubmission,
   MailMessage,
 } from '@/types'
 import { config } from '@/config'
-import { stripHtml } from './html'
 import {
-  getImageUrl,
   parseMpnJson,
   parsePeopleUsers,
   parseBookmarksJson,
   parseNodeJson,
   parseChildJson,
+  parseConfigureJson,
   parseKItem,
   parseLastKItem,
+  parseReply,
+  parseSubmission,
+  parseMailMessage,
 } from './parse'
+import { parseServerDate } from './date'
 import type {
+  RawBookmarkCategory,
   RawPeopleItem,
   RawNodeResponse,
+  RawConfigureResponse,
   RawKItem,
   RawLastKItem,
   RawReply,
@@ -33,18 +39,23 @@ import type {
 export { stripHtml, sanitizeMailHtml } from './html'
 
 const FETCH_TIMEOUT_MS = 30_000
+const CACHE_TTL_MS = 60_000
 
 let requestCount = 0
 export function getRequestCount(): number {
   return requestCount
 }
 
-function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+export function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   requestCount++
   return fetch(input, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), ...init })
 }
 
-const CACHE_TTL_MS = 60_000
+// ---------------------------------------------------------------------------
+// Response cache
+// ---------------------------------------------------------------------------
+
+export type LastKInterval = '1h' | '1d' | '1w'
 
 type CacheKey =
   | 'people'
@@ -53,36 +64,68 @@ type CacheKey =
   | 'k'
   | 'friendsSubmissions'
   | 'mail'
-  | `lastk-${'1h' | '1d' | '1w'}`
-type InflightKey = CacheKey | `node-${string}`
+  | `lastk-${LastKInterval}`
 
-interface CacheEntry<T> {
-  data: T
+interface CacheEntry {
+  data: unknown
   fetchedAt: number
+  /** Order in which the request that produced this entry was started. */
+  seq: number
 }
 
-const cache = new Map<CacheKey, CacheEntry<unknown>>()
-const inflight = new Map<InflightKey, Promise<unknown>>()
+interface InflightEntry {
+  promise: Promise<unknown>
+  forced: boolean
+}
 
-function getCached<T>(key: CacheKey): T | null {
-  const entry = cache.get(key)
-  if (entry && Date.now() - entry.fetchedAt < CACHE_TTL_MS) {
-    return entry.data as T
+const cache = new Map<CacheKey, CacheEntry>()
+const inflight = new Map<CacheKey, InflightEntry>()
+let requestSeq = 0
+
+/** Drop all cached responses and in-flight request tracking (used by tests). */
+export function clearApiCache(): void {
+  cache.clear()
+  inflight.clear()
+  nodeRequests.clear()
+}
+
+/**
+ * Return cached data when it is fresh enough, otherwise load it, sharing one
+ * request between concurrent callers. `force` skips the cache.
+ */
+function cachedFetch<T>(key: CacheKey, load: () => Promise<T>, force: boolean): Promise<T> {
+  if (!force) {
+    const entry = cache.get(key)
+    if (entry && Date.now() - entry.fetchedAt < CACHE_TTL_MS) {
+      return Promise.resolve(entry.data as T)
+    }
   }
-  return null
-}
 
-function setCache<T>(key: CacheKey, data: T): void {
-  cache.set(key, { data, fetchedAt: Date.now() })
-}
+  // A forced caller only joins a request that was itself forced: one started without
+  // force may predate whatever the user just did.
+  const running = inflight.get(key)
+  if (running && (running.forced || !force)) return running.promise as Promise<T>
 
-function dedupedFetch<T>(key: InflightKey, fn: () => Promise<T>): Promise<T> {
-  const existing = inflight.get(key)
-  if (existing) return existing as Promise<T>
-  const promise = fn().finally(() => inflight.delete(key))
-  inflight.set(key, promise)
+  const seq = ++requestSeq
+  const promise = load()
+    .then((data) => {
+      // Never let a slow, older request replace the result of a newer one.
+      const current = cache.get(key)
+      if (!current || current.seq < seq) cache.set(key, { data, fetchedAt: Date.now(), seq })
+      return data
+    })
+    .finally(() => {
+      if (inflight.get(key)?.promise === promise) inflight.delete(key)
+    })
+  inflight.set(key, { promise, forced: force })
   return promise
 }
+
+// ---------------------------------------------------------------------------
+// Page fetching: every endpoint is an HTML page with JSON in <script id="kymono.*">
+// ---------------------------------------------------------------------------
+
+const templateUrl = (templateId: string) => `${config.apiBase}${config.base}${templateId}`
 
 function extractJson<T>(html: string, id: string): T | null {
   const regex = new RegExp(`<script[^>]*id="${id}"[^>]*>([\\s\\S]*?)</script>`, 'i')
@@ -95,53 +138,58 @@ function extractJson<T>(html: string, id: string): T | null {
   }
 }
 
-async function cachedFetch<TRaw, TResult>(
-  cacheKey: CacheKey,
-  url: string,
-  jsonId: string,
-  transform: (raw: TRaw) => TResult,
-  force: boolean
-): Promise<TResult> {
-  if (!force) {
-    const cached = getCached<TResult>(cacheKey)
-    if (cached) return cached
-  }
-  const doFetch = async () => {
-    const response = await fetchWithTimeout(url)
-    if (!response.ok) throw new Error(`Failed to fetch: ${response.status}`)
-    const html = await response.text()
-    const data = extractJson<TRaw>(html, jsonId)
-    if (!data) throw new Error(`Failed to parse ${cacheKey} data`)
-    const result = transform(data)
-    setCache(cacheKey, result)
-    return result
-  }
-  return force ? doFetch() : dedupedFetch(cacheKey, doFetch)
+function requireJson<T>(html: string, id: string, what: string): T {
+  const data = extractJson<T>(html, id)
+  if (data === null) throw new Error(`Failed to parse ${what} data`)
+  return data
 }
+
+const extractAnticsrf = (html: string): string | undefined =>
+  extractJson<string>(html, 'kymono.anticsrf') || undefined
+
+async function fetchPage(url: string, init?: RequestInit): Promise<string> {
+  const response = await fetchWithTimeout(url, init)
+  if (!response.ok) throw new Error(`Failed to fetch: ${response.status}`)
+  return response.text()
+}
+
+function formBody(fields: Record<string, string | undefined>): FormData {
+  const formData = new FormData()
+  for (const [name, value] of Object.entries(fields)) {
+    if (value !== undefined) formData.append(name, value)
+  }
+  return formData
+}
+
+/**
+ * POST a form. The server answers a successful write with a redirect, which
+ * `redirect: 'manual'` surfaces as an opaque response instead of following it.
+ */
+function postForm(url: string, fields: Record<string, string | undefined>): Promise<Response> {
+  return fetchWithTimeout(url, { method: 'POST', body: formBody(fields), redirect: 'manual' })
+}
+
+const isRedirect = (response: Response) => response.type === 'opaqueredirect'
+
+// ---------------------------------------------------------------------------
+// Reads
+// ---------------------------------------------------------------------------
 
 interface PeopleData {
   nodes: MpnNode[]
   users: Person[]
 }
 
-async function fetchPeopleRaw(force = false): Promise<PeopleData> {
-  const cacheKey: CacheKey = 'people'
-  if (!force) {
-    const cached = getCached<PeopleData>(cacheKey)
-    if (cached) return cached
-  }
-  const doFetch = async () => {
-    const url = `${config.apiBase}${config.base}${config.templates.people}`
-    const response = await fetchWithTimeout(url)
-    if (!response.ok) throw new Error(`Failed to fetch: ${response.status}`)
-    const html = await response.text()
-    const data = extractJson<RawPeopleItem[]>(html, 'kymono.people')
-    if (!data) throw new Error('Failed to parse people data')
-    const result: PeopleData = { nodes: parseMpnJson(data), users: parsePeopleUsers(data) }
-    setCache(cacheKey, result)
-    return result
-  }
-  return force ? doFetch() : dedupedFetch(cacheKey, doFetch)
+function fetchPeopleRaw(force: boolean): Promise<PeopleData> {
+  return cachedFetch(
+    'people',
+    async () => {
+      const html = await fetchPage(templateUrl(config.templates.people))
+      const data = requireJson<RawPeopleItem[]>(html, 'kymono.people', 'people')
+      return { nodes: parseMpnJson(data), users: parsePeopleUsers(data) }
+    },
+    force
+  )
 }
 
 export async function fetchMpnData(force = false): Promise<MpnNode[]> {
@@ -152,58 +200,125 @@ export async function fetchPeopleData(force = false): Promise<Person[]> {
   return (await fetchPeopleRaw(force)).users
 }
 
-export async function fetchRepliesData(force = false): Promise<LatestReply[]> {
-  const cacheKey = 'replies'
-  if (!force) {
-    const cached = getCached<LatestReply[]>(cacheKey)
-    if (cached) return cached
-  }
-  const doFetch = async () => {
-    const url = `${config.apiBase}${config.base}${config.templates.replies}`
-    const response = await fetchWithTimeout(url)
-    if (!response.ok) {
-      throw new Error(`Failed to fetch replies: ${response.status}`)
-    }
-    const html = await response.text()
-
-    const repliesRaw = extractJson<RawReply[]>(html, 'kymono.replies')
-    const result: LatestReply[] = repliesRaw
-      ? repliesRaw.map((r) => ({
-          id: r.node_id,
-          name: stripHtml(r.node_name || ''),
-          parentId: r.node_parent,
-          parentName: stripHtml(r.parent_name || ''),
-          creatorId: r.node_creator,
-          login: r.login,
-          creatorImageUrl: r.creatorImageUrl || getImageUrl(r.node_creator),
-          content: stripHtml(r.node_content || ''),
-          createdAt: r.node_created,
-        }))
-      : []
-
-    setCache(cacheKey, result)
-    return result
-  }
-  return force ? doFetch() : dedupedFetch(cacheKey, doFetch)
+export function fetchRepliesData(force = false): Promise<LatestReply[]> {
+  return cachedFetch(
+    'replies',
+    async () => {
+      const html = await fetchPage(templateUrl(config.templates.replies))
+      // A page without the block is treated as "no replies" rather than an error.
+      return (extractJson<RawReply[]>(html, 'kymono.replies') ?? []).map(parseReply)
+    },
+    force
+  )
 }
 
 export function fetchBookmarksData(force = false): Promise<BookmarkCategory[]> {
   return cachedFetch(
     'bookmarks',
-    `${config.apiBase}${config.base}${config.templates.bookmarks}`,
-    'kymono.bookmarks',
-    parseBookmarksJson,
+    async () => {
+      const html = await fetchPage(templateUrl(config.templates.bookmarks))
+      return parseBookmarksJson(
+        requireJson<RawBookmarkCategory[]>(html, 'kymono.bookmarks', 'bookmarks')
+      )
+    },
     force
   )
 }
 
-export async function fetchNodeData(nodeId: string, templateId?: string): Promise<NodeResponse> {
-  const dedupKey: InflightKey = `node-${nodeId}-${templateId || ''}`
-  const doFetch = async () => {
-    const effectiveTemplateId = templateId || config.templates.node
-    const url = `${config.apiBase}/id/${nodeId}/${effectiveTemplateId}`
+export function fetchFriendsSubmissions(force = false): Promise<FriendSubmission[]> {
+  return cachedFetch(
+    'friendsSubmissions',
+    async () => {
+      const html = await fetchPage(templateUrl(config.templates.friendsSubmissions))
+      return requireJson<RawFriendSubmission[]>(
+        html,
+        'kymono.friendsSubmissions',
+        'friendsSubmissions'
+      ).map(parseSubmission)
+    },
+    force
+  )
+}
 
-    const response = await fetchWithTimeout(url)
+export interface KDataResult {
+  items: KItem[]
+  /** Needed to give K from the list; absent if the deployed template predates it. */
+  anticsrf?: string
+}
+
+export function fetchKData(force = false): Promise<KDataResult> {
+  return cachedFetch(
+    'k',
+    async () => {
+      const html = await fetchPage(templateUrl(config.templates.k))
+      return {
+        items: requireJson<RawKItem[]>(html, 'kymono.k', 'k').map(parseKItem),
+        anticsrf: extractAnticsrf(html),
+      }
+    },
+    force
+  )
+}
+
+const LAST_K_HOURS: Record<Exclude<LastKInterval, '1h'>, string> = { '1d': '24', '1w': '168' }
+
+export function fetchLastKData(
+  interval: LastKInterval = '1h',
+  force = false
+): Promise<KDataResult> {
+  return cachedFetch(
+    `lastk-${interval}`,
+    async () => {
+      const url = templateUrl(config.templates.lastK)
+      // The template defaults to the last hour; other intervals are requested by form.
+      const html =
+        interval === '1h'
+          ? await fetchPage(url)
+          : await fetchPage(url, {
+              method: 'POST',
+              body: formBody({ interval: LAST_K_HOURS[interval], template_event: 'Hour' }),
+            })
+      return {
+        items: requireJson<RawLastKItem[]>(html, 'kymono.lastk', 'last K').map(parseLastKItem),
+        anticsrf: extractAnticsrf(html),
+      }
+    },
+    force
+  )
+}
+
+export interface MailDataResult {
+  messages: MailMessage[]
+  anticsrf?: string
+}
+
+export function fetchMailData(force = false): Promise<MailDataResult> {
+  return cachedFetch(
+    'mail',
+    async () => {
+      const html = await fetchPage(templateUrl(config.templates.mail))
+      return {
+        messages: requireJson<RawMailMessage[]>(html, 'kymono.mail', 'mail').map(parseMailMessage),
+        anticsrf: extractAnticsrf(html),
+      }
+    },
+    force
+  )
+}
+
+const NO_PERMISSION = "you don't have permissions for viewing this data node"
+
+const nodeRequests = new Map<string, Promise<NodeResponse>>()
+
+/** Node pages are never cached, only deduplicated while a request is in flight. */
+export function fetchNodeData(nodeId: string, templateId?: string): Promise<NodeResponse> {
+  const effectiveTemplateId = templateId || config.templates.node
+  const key = `${nodeId}/${effectiveTemplateId}`
+  const running = nodeRequests.get(key)
+  if (running) return running
+
+  const promise = (async () => {
+    const response = await fetchWithTimeout(`${config.apiBase}/id/${nodeId}/${effectiveTemplateId}`)
     if (!response.ok) {
       throw new Error(`Failed to fetch node ${nodeId}: ${response.status}`)
     }
@@ -212,76 +327,43 @@ export async function fetchNodeData(nodeId: string, templateId?: string): Promis
     const data = extractJson<RawNodeResponse>(html, 'kymono.node')
 
     if (!data) {
-      if (html.includes("you don't have permissions for viewing this data node")) {
-        throw new Error("you don't have permissions for viewing this data node")
-      }
+      if (html.includes(NO_PERMISSION)) throw new Error(NO_PERMISSION)
       throw new Error('Failed to parse node data')
     }
 
+    const lastVisit = data.node.last_visit ? parseServerDate(data.node.last_visit) : undefined
     return {
       node: parseNodeJson(
         data.node,
         data.canWrite ?? false,
-        typeof data.node_views === 'string' ? parseInt(data.node_views, 10) : data.node_views || 0,
+        Number(data.node_views) || 0,
         data.nodeImageUrl,
         data.creatorImageUrl
       ),
-      children: (() => {
-        const lastVisit = data.node.last_visit ? new Date(data.node.last_visit) : undefined
-        return (data.children || []).map((c) => parseChildJson(c, lastVisit))
-      })(),
+      children: (data.children || []).map((c) => parseChildJson(c, lastVisit)),
       listingAmount: data.listing_amount,
       offset: data.offset,
       anticsrf: data.anticsrf,
     }
-  }
-  return dedupedFetch(dedupKey, doFetch)
+  })().finally(() => nodeRequests.delete(key))
+
+  nodeRequests.set(key, promise)
+  return promise
 }
 
-export function fetchKData(force = false): Promise<KItem[]> {
-  return cachedFetch(
-    'k',
-    `${config.apiBase}${config.base}${config.templates.k}`,
-    'kymono.k',
-    (data: RawKItem[]) => data.map(parseKItem),
-    force
-  )
+/** What the configuration form of a node needs. Never cached: it is edited from. */
+export async function fetchNodeConfiguration(nodeId: string): Promise<NodeConfiguration> {
+  const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.configure}`)
+  const data = extractJson<RawConfigureResponse>(html, 'kymono.configure')
+  if (!data) {
+    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node data')
+  }
+  return parseConfigureJson(data)
 }
 
-export async function fetchLastKData(
-  interval: '1h' | '1d' | '1w' = '1h',
-  force = false
-): Promise<KItem[]> {
-  const cacheKey = `lastk-${interval}` as const
-  if (!force) {
-    const cached = getCached<KItem[]>(cacheKey)
-    if (cached) return cached
-  }
-  const doFetch = async () => {
-    const url = `${config.apiBase}${config.base}${config.templates.lastK}`
-    let response: Response
-    if (interval === '1h') {
-      response = await fetchWithTimeout(url)
-    } else {
-      const formData = new FormData()
-      formData.append('interval', interval === '1d' ? '24' : '168')
-      formData.append('template_event', 'Hour')
-      response = await fetchWithTimeout(url, { method: 'POST', body: formData })
-    }
-    if (!response.ok) {
-      throw new Error(`Failed to fetch last K data: ${response.status}`)
-    }
-    const html = await response.text()
-    const data = extractJson<RawLastKItem[]>(html, 'kymono.lastk')
-    if (!data) {
-      throw new Error('Failed to parse Last K data')
-    }
-    const result = data.map(parseLastKItem)
-    setCache(cacheKey, result)
-    return result
-  }
-  return force ? doFetch() : dedupedFetch(cacheKey, doFetch)
-}
+// ---------------------------------------------------------------------------
+// Writes
+// ---------------------------------------------------------------------------
 
 export async function submitComment(
   parentNodeId: string,
@@ -289,41 +371,24 @@ export async function submitComment(
   content: string,
   anticsrf: string
 ): Promise<void> {
-  const url = `${config.apiBase}/id/${parentNodeId}`
-  const formData = new FormData()
-  formData.append('node_name', title)
-  formData.append('node_content', content)
-  formData.append('template_id', '4')
-  formData.append('node_parent', parentNodeId)
-  formData.append('event', 'add')
-  formData.append('anticsrf', anticsrf)
-
-  const response = await fetchWithTimeout(url, {
-    method: 'POST',
-    body: formData,
-    redirect: 'manual',
+  const response = await postForm(`${config.apiBase}/id/${parentNodeId}`, {
+    node_name: title,
+    node_content: content,
+    template_id: '4',
+    node_parent: parentNodeId,
+    event: 'add',
+    anticsrf,
   })
-  if (response.type !== 'opaqueredirect' && !response.ok) {
+  if (!isRedirect(response) && !response.ok) {
     throw new Error(`Failed to submit comment: ${response.status}`)
   }
 }
 
-export async function giveKarma(
-  nodeId: string,
-  anticsrf?: string
-): Promise<'ok' | 'nehul' | 'neda-sa'> {
-  const url = `${config.apiBase}/id/${nodeId}/`
-  const formData = new FormData()
-  formData.append('event', 'K')
-  if (anticsrf) {
-    formData.append('anticsrf', anticsrf)
-  }
-  const response = await fetchWithTimeout(url, {
-    method: 'POST',
-    body: formData,
-    redirect: 'manual',
-  })
-  if (response.type === 'opaqueredirect') return 'ok'
+export type GiveKarmaResult = 'ok' | 'nehul' | 'neda-sa'
+
+export async function giveKarma(nodeId: string, anticsrf?: string): Promise<GiveKarmaResult> {
+  const response = await postForm(`${config.apiBase}/id/${nodeId}/`, { event: 'K', anticsrf })
+  if (isRedirect(response)) return 'ok'
   if (!response.ok) {
     throw new Error(`Failed to give K: ${response.status}`)
   }
@@ -339,30 +404,75 @@ export async function toggleBookmark(
   isCurrentlyBookmarked: boolean,
   anticsrf?: string
 ): Promise<boolean> {
-  const url = `${config.apiBase}/id/${nodeId}/`
-  const formData = new FormData()
-  formData.append('event', isCurrentlyBookmarked ? 'unbook' : 'book')
-  if (anticsrf) {
-    formData.append('anticsrf', anticsrf)
-  }
-  const response = await fetchWithTimeout(url, {
-    method: 'POST',
-    body: formData,
-    redirect: 'manual',
+  const response = await postForm(`${config.apiBase}/id/${nodeId}/`, {
+    event: isCurrentlyBookmarked ? 'unbook' : 'book',
+    anticsrf,
   })
-  if (response.type === 'opaqueredirect') return !isCurrentlyBookmarked
-  if (!response.ok) {
+  if (!isRedirect(response) && !response.ok) {
     throw new Error(`Failed to toggle bookmark: ${response.status}`)
   }
+  // The list on the server just changed
+  cache.delete('bookmarks')
   return !isCurrentlyBookmarked
 }
+
+export async function sendMail(toUserId: string, text: string, anticsrf: string): Promise<void> {
+  const response = await postForm(`${config.apiBase}/id/24`, {
+    mail_to: toUserId,
+    mail_to_type: 'id',
+    mail_text: text,
+    event: 'send',
+    anticsrf,
+  })
+  if (!isRedirect(response) && !response.ok) {
+    throw new Error(`Failed to send mail: ${response.status}`)
+  }
+}
+
+/**
+ * The events of the site's own configure form. A redirect only says the request was
+ * taken: whether the node changed shows when it is read again.
+ */
+async function configureNode(
+  node: NodeConfiguration,
+  fields: Record<string, string | undefined>
+): Promise<void> {
+  const response = await postForm(`${config.apiBase}/id/${node.id}/`, {
+    ...fields,
+    anticsrf: node.anticsrf,
+  })
+  if (!isRedirect(response) && !response.ok) {
+    throw new Error(`Failed to configure node: ${response.status}`)
+  }
+}
+
+export function updateNodeTitle(node: NodeConfiguration, title: string): Promise<void> {
+  return configureNode(node, { node_name: title, event: 'configure_node_name' })
+}
+
+export function updateNodeContent(node: NodeConfiguration, content: string): Promise<void> {
+  return configureNode(node, {
+    node_content: content,
+    // The site's form has this ticked for templates
+    code: node.isCode ? 'yes' : undefined,
+    event: 'configure_content',
+  })
+}
+
+export function moveNodeToBin(node: NodeConfiguration): Promise<void> {
+  return configureNode(node, { new_parent: config.binNodeId, event: 'set_parent' })
+}
+
+// ---------------------------------------------------------------------------
+// Data the backend embeds in the host page (templates/deploy.tpl)
+// ---------------------------------------------------------------------------
 
 export function getUserIdFromDom(): string | null {
   const el = document.querySelector('script#kymono\\.userId')
   return el?.textContent?.trim() || null
 }
 
-// All friends (not just online) — embedded in DOM by the backend, used to highlight friend comments
+// All friends (not just online), used to highlight friend comments
 export function getFriendMapFromDom(): Record<string, boolean> {
   const el = document.querySelector('script#kymono\\.friendList')
   if (!el?.textContent) return {}
@@ -370,85 +480,5 @@ export function getFriendMapFromDom(): Record<string, boolean> {
     return JSON.parse(el.textContent)
   } catch {
     return {}
-  }
-}
-
-export function fetchFriendsSubmissions(force = false): Promise<FriendSubmission[]> {
-  return cachedFetch(
-    'friendsSubmissions',
-    `${config.apiBase}${config.base}${config.templates.friendsSubmissions}`,
-    'kymono.friendsSubmissions',
-    (data: RawFriendSubmission[]) =>
-      data.map((r) => ({
-        id: r.node_id,
-        name: stripHtml(r.node_name || ''),
-        parentId: r.node_parent,
-        parentName: stripHtml(r.parent_name || ''),
-        creatorId: r.node_creator,
-        login: r.login,
-        creatorImageUrl: r.creatorImageUrl || getImageUrl(r.node_creator),
-        content: stripHtml(r.node_content || ''),
-        createdAt: r.node_created,
-        karma: typeof r.k === 'string' ? parseInt(r.k, 10) : r.k,
-      })),
-    force
-  )
-}
-
-export interface MailDataResult {
-  messages: MailMessage[]
-  anticsrf?: string
-}
-
-export async function fetchMailData(force = false): Promise<MailDataResult> {
-  const cacheKey: CacheKey = 'mail'
-  if (!force) {
-    const cached = getCached<MailDataResult>(cacheKey)
-    if (cached) return cached
-  }
-  const doFetch = async () => {
-    const url = `${config.apiBase}${config.base}${config.templates.mail}`
-    const response = await fetchWithTimeout(url)
-    if (!response.ok) throw new Error(`Failed to fetch: ${response.status}`)
-    const html = await response.text()
-    const data = extractJson<RawMailMessage[]>(html, 'kymono.mail')
-    if (!data) throw new Error('Failed to parse mail data')
-
-    const anticsrf = extractJson<string>(html, 'kymono.anticsrf') ?? undefined
-
-    const messages = data.map((m) => ({
-      id: m.mail_id,
-      fromId: m.mail_from,
-      fromName: m.mail_from_name,
-      toId: m.mail_to,
-      toName: m.mail_to_name,
-      text: m.mail_text,
-      timestamp: m.mail_timestamp,
-      read: m.mail_read === 'yes',
-    }))
-
-    const result: MailDataResult = { messages, anticsrf }
-    setCache(cacheKey, result)
-    return result
-  }
-  return force ? doFetch() : dedupedFetch(cacheKey, doFetch)
-}
-
-export async function sendMail(toUserId: string, text: string, anticsrf: string): Promise<void> {
-  const url = `${config.apiBase}/id/24`
-  const formData = new FormData()
-  formData.append('mail_to', toUserId)
-  formData.append('mail_to_type', 'id')
-  formData.append('mail_text', text)
-  formData.append('event', 'send')
-  formData.append('anticsrf', anticsrf)
-
-  const response = await fetchWithTimeout(url, {
-    method: 'POST',
-    body: formData,
-    redirect: 'manual',
-  })
-  if (response.type !== 'opaqueredirect' && !response.ok) {
-    throw new Error(`Failed to send mail: ${response.status}`)
   }
 }

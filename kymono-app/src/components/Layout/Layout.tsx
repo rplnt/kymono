@@ -5,8 +5,12 @@ import { SidePanel } from './SidePanel'
 import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
 import { startMailChecker, startRepliesChecker } from '@/utils'
+import { setTitleMailCount } from '@/utils/useTitle'
+import { useScrollRestoration } from '@/utils/useScrollRestoration'
+import { useImageViewer } from '@/components/ImageViewer/useImageViewer'
 
 export function Layout() {
+  useScrollRestoration()
   const [sidePanelOpen, setSidePanelOpen] = useState(false)
   const [mailCount, setMailCount] = useState(0)
   const [repliesCount, setRepliesCount] = useState(0)
@@ -16,14 +20,22 @@ export function Layout() {
   const [responsiveYoutube] = useConfigValue<boolean>(CONFIG_PATHS.RESPONSIVE_YOUTUBE)
   const [responsiveImages] = useConfigValue<boolean>(CONFIG_PATHS.RESPONSIVE_IMAGES)
   const [hideMood] = useConfigValue<boolean>(CONFIG_PATHS.NODE_HIDE_MOOD)
+  const [imageViewerEnabled] = useConfigValue<boolean>(CONFIG_PATHS.IMAGE_VIEWER)
+  const imageViewer = useImageViewer(imageViewerEnabled)
 
   const toggleSidePanel = useCallback(() => {
     setSidePanelOpen((prev) => !prev)
   }, [])
 
+  const openSidePanel = useCallback(() => {
+    setSidePanelOpen(true)
+  }, [])
+
   const closeSidePanel = useCallback(() => {
     setSidePanelOpen(false)
   }, [])
+
+  const clearRepliesCount = useCallback(() => setRepliesCount(0), [])
 
   // Apply font scale to root — menu uses px so it stays fixed
   useEffect(() => {
@@ -35,31 +47,26 @@ export function Layout() {
   useEffect(() => {
     const stop = startMailChecker((count) => {
       setMailCount(count)
-      // Update document title with mail count
-      const base = document.title.replace(/^\[\d+\] /, '')
-      if (count > 0) {
-        document.title = `[${count}] ${base}`
-      } else {
-        document.title = base
-      }
+      setTitleMailCount(count)
     })
-    return stop
+    return () => {
+      stop()
+      setTitleMailCount(0)
+    }
   }, [])
 
   // Start replies checker
   useEffect(() => {
-    const stop = startRepliesChecker((count) => {
-      setRepliesCount(count)
-    })
-    return stop
+    return startRepliesChecker(setRepliesCount)
   }, [])
 
   return (
     <div
-      className={`${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''}`}
+      className={`${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''} ${imageViewerEnabled ? 'zoomable-images' : ''}`}
     >
       <Menu
         onToggleSidePanel={toggleSidePanel}
+        onOpenSidePanel={openSidePanel}
         onCloseSidePanel={closeSidePanel}
         mailCount={mailCount}
         repliesCount={repliesCount}
@@ -67,12 +74,13 @@ export function Layout() {
       <SidePanel
         isOpen={sidePanelOpen}
         onClose={closeSidePanel}
-        onRepliesShown={() => setRepliesCount(0)}
+        onRepliesShown={clearRepliesCount}
       />
       <div className="pad" />
       <main id="app">
         <Outlet />
       </main>
+      {imageViewer}
     </div>
   )
 }
