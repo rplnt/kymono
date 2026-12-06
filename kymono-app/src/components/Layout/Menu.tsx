@@ -1,7 +1,9 @@
 import { NavLink, useLocation } from 'react-router-dom'
+import { isNodePath } from '@/utils/nodePath'
 
 interface MenuProps {
   onToggleSidePanel: () => void
+  onOpenSidePanel: () => void
   onCloseSidePanel: () => void
   mailCount: number
   repliesCount: number
@@ -10,8 +12,18 @@ interface MenuProps {
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `btn btn-menu${isActive ? ' active' : ''}`
 
-export function Menu({ onToggleSidePanel, onCloseSidePanel, mailCount, repliesCount }: MenuProps) {
+export function Menu({
+  onToggleSidePanel,
+  onOpenSidePanel,
+  onCloseSidePanel,
+  mailCount,
+  repliesCount,
+}: MenuProps) {
   const location = useLocation()
+  // On a node page the side panel shows the node, not the replies. The badge then
+  // sits on Home, and Home opens the side panel so the replies are one click away.
+  const repliesViaHome = repliesCount > 0 && isNodePath(location.pathname)
+  const repliesBadge = repliesCount > 0 && <span className="menu-badge">{repliesCount}</span>
 
   const handleClick = (to: string) => (e: React.MouseEvent) => {
     onCloseSidePanel()
@@ -21,6 +33,11 @@ export function Menu({ onToggleSidePanel, onCloseSidePanel, mailCount, repliesCo
       window.dispatchEvent(new CustomEvent('menu-nav-reset', { detail: to }))
     }
   }
+  const openRepliesViaHome = (e: React.MouseEvent) => {
+    // A modified click opens Home in a new tab and leaves this page as it is
+    if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) onOpenSidePanel()
+  }
+
   return (
     <nav id="main-menu" role="navigation" aria-label="Main navigation">
       <div className="menu-item menu-item-sidebar">
@@ -32,12 +49,18 @@ export function Menu({ onToggleSidePanel, onCloseSidePanel, mailCount, repliesCo
         >
           <span className="hamburger-icon">☰</span>
         </button>
-        {repliesCount > 0 && <span className="menu-badge">{repliesCount}</span>}
+        {!repliesViaHome && repliesBadge}
       </div>
       <div className="menu-item">
-        <NavLink to="/home" className={navLinkClass} title="Home" onClick={handleClick('/home')}>
+        <NavLink
+          to="/home"
+          className={navLinkClass}
+          title="Home"
+          onClick={repliesViaHome ? openRepliesViaHome : handleClick('/home')}
+        >
           H
         </NavLink>
+        {repliesViaHome && repliesBadge}
       </div>
       <div className="menu-item">
         <NavLink

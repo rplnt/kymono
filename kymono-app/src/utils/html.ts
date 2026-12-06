@@ -12,76 +12,7 @@ const SAFE_COLOR_PATTERNS = [
 
 function sanitizeColor(color: string): string | null {
   const trimmed = color.trim()
-  for (const pattern of SAFE_COLOR_PATTERNS) {
-    if (pattern.test(trimmed)) {
-      return trimmed
-    }
-  }
-  return null
-}
-
-export function stripHtml(html: string): string {
-  const parser = new DOMParser()
-  const doc = parser.parseFromString(`<div>${html}</div>`, 'text/html')
-  return doc.body.textContent?.trim() || ''
-}
-
-export function sanitizeHtml(html: string): string {
-  const parser = new DOMParser()
-  const doc = parser.parseFromString(`<div>${html}</div>`, 'text/html')
-  const root = doc.body.firstChild as HTMLElement
-
-  function processNode(node: Node): string {
-    if (node.nodeType === Node.TEXT_NODE) {
-      return node.textContent || ''
-    }
-
-    if (node.nodeType !== Node.ELEMENT_NODE) {
-      return ''
-    }
-
-    const el = node as HTMLElement
-    const tag = el.tagName.toLowerCase()
-    const children = Array.from(el.childNodes).map(processNode).join('')
-
-    // Bold tags
-    if (tag === 'b' || tag === 'strong') {
-      return `<b>${children}</b>`
-    }
-
-    // Italic tags
-    if (tag === 'i' || tag === 'em') {
-      return `<i>${children}</i>`
-    }
-
-    // Font tag - only keep color if safe
-    if (tag === 'font') {
-      const rawColor = el.getAttribute('color')
-      const color = rawColor ? sanitizeColor(rawColor) : null
-      if (color) {
-        return `<span style="color:${color}">${children}</span>`
-      }
-      return children
-    }
-
-    // Span - only keep color from style if safe
-    if (tag === 'span') {
-      const style = el.getAttribute('style') || ''
-      const colorMatch = style.match(/color\s*:\s*([^;]+)/i)
-      if (colorMatch) {
-        const color = sanitizeColor(colorMatch[1])
-        if (color) {
-          return `<span style="color:${color}">${children}</span>`
-        }
-      }
-      return children
-    }
-
-    // Any other tag - just return children
-    return children
-  }
-
-  return processNode(root)
+  return SAFE_COLOR_PATTERNS.some((pattern) => pattern.test(trimmed)) ? trimmed : null
 }
 
 function escapeHtml(text: string): string {
@@ -92,67 +23,81 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;')
 }
 
-export function sanitizeMailHtml(html: string): string {
-  const parser = new DOMParser()
-  const doc = parser.parseFromString(`<div>${html}</div>`, 'text/html')
-  const root = doc.body.firstChild as HTMLElement
+const parser = new DOMParser()
 
-  function processNode(node: Node): string {
-    if (node.nodeType === Node.TEXT_NODE) {
-      return escapeHtml(node.textContent || '')
-    }
+function parseFragment(html: string): HTMLElement {
+  return parser.parseFromString(`<div>${html}</div>`, 'text/html').body.firstChild as HTMLElement
+}
 
-    if (node.nodeType !== Node.ELEMENT_NODE) {
-      return ''
-    }
+const isHttpUrl = (url: string | null): url is string => !!url && /^https?:\/\//i.test(url)
 
-    const el = node as HTMLElement
-    const tag = el.tagName.toLowerCase()
-    const children = Array.from(el.childNodes).map(processNode).join('')
+const externalLink = (href: string, label: string) =>
+  `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`
 
+/**
+ * Rebuild markup from an allowlist. Everything is re-serialised from the parsed tree:
+ * text is escaped, unknown tags are unwrapped, and no attribute is copied through.
+ * Inline formatting (bold, italic, safe colours) is always kept; `rich` additionally
+ * keeps line breaks and http(s) links, and turns images into links.
+ */
+function sanitizeNode(node: Node, rich: boolean): string {
+  if (node.nodeType === Node.TEXT_NODE) return escapeHtml(node.textContent || '')
+  if (node.nodeType !== Node.ELEMENT_NODE) return ''
+
+  const el = node as HTMLElement
+  const tag = el.tagName.toLowerCase()
+  const children = Array.from(el.childNodes)
+    .map((child) => sanitizeNode(child, rich))
+    .join('')
+
+  if (tag === 'b' || tag === 'strong') return `<b>${children}</b>`
+  if (tag === 'i' || tag === 'em') return `<i>${children}</i>`
+
+  if (tag === 'font' || tag === 'span') {
+    const rawColor =
+      tag === 'font'
+        ? el.getAttribute('color')
+        : (el.getAttribute('style') || '').match(/color\s*:\s*([^;]+)/i)?.[1]
+    const color = rawColor ? sanitizeColor(rawColor) : null
+    return color ? `<span style="color:${color}">${children}</span>` : children
+  }
+
+  if (rich) {
     if (tag === 'br') return '<br>'
-    if (tag === 'b' || tag === 'strong') return `<b>${children}</b>`
-    if (tag === 'i' || tag === 'em') return `<i>${children}</i>`
 
     if (tag === 'a') {
       const href = el.getAttribute('href')
-      if (href && /^https?:\/\//i.test(href)) {
-        return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${children}</a>`
-      }
-      return children
+      return isHttpUrl(href) ? externalLink(href, children) : children
     }
 
-    // Images → links
     if (tag === 'img') {
       const src = el.getAttribute('src')
-      if (src && /^https?:\/\//i.test(src)) {
-        const displayUrl = escapeHtml(src.length > 60 ? src.slice(0, 57) + '...' : src)
-        return `<a href="${escapeHtml(src)}" target="_blank" rel="noopener noreferrer">${displayUrl}</a>`
-      }
-      return ''
+      if (!isHttpUrl(src)) return ''
+      return externalLink(src, escapeHtml(src.length > 60 ? src.slice(0, 57) + '...' : src))
     }
-
-    if (tag === 'font') {
-      const rawColor = el.getAttribute('color')
-      const color = rawColor ? sanitizeColor(rawColor) : null
-      if (color) return `<span style="color:${color}">${children}</span>`
-      return children
-    }
-
-    if (tag === 'span') {
-      const style = el.getAttribute('style') || ''
-      const colorMatch = style.match(/color\s*:\s*([^;]+)/i)
-      if (colorMatch) {
-        const color = sanitizeColor(colorMatch[1])
-        if (color) return `<span style="color:${color}">${children}</span>`
-      }
-      return children
-    }
-
-    return children
   }
 
-  return processNode(root)
+  return children
+}
+
+export function stripHtml(html: string): string {
+  return parseFragment(html).textContent?.trim() || ''
+}
+
+/** Node and bookmark names: text with bold, italic and colour only. */
+export function sanitizeHtml(html: string): string {
+  return sanitizeNode(parseFragment(html), false)
+}
+
+/** Same as sanitizeHtml, plus the plain-text version from the one parse. */
+export function sanitizeHtmlWithText(html: string): { html: string; text: string } {
+  const root = parseFragment(html)
+  return { html: sanitizeNode(root, false), text: root.textContent?.trim() || '' }
+}
+
+/** Mail bodies: also line breaks and external links. */
+export function sanitizeMailHtml(html: string): string {
+  return sanitizeNode(parseFragment(html), true)
 }
 
 export function localizeKyberiaLinks(html: string): string {

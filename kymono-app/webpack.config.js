@@ -31,16 +31,8 @@ export default {
       {
         test: /\.(ts|tsx)$/,
         exclude: /node_modules/,
-        use: {
-          loader: 'babel-loader',
-          options: {
-            presets: [
-              '@babel/preset-env',
-              ['@babel/preset-react', { runtime: 'automatic' }],
-              '@babel/preset-typescript'
-            ]
-          }
-        }
+        // Presets and browser targets come from babel.config.js
+        use: 'babel-loader'
       },
       {
         test: /\.css$/,

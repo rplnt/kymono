@@ -1,0 +1,227 @@
+// In-memory stand-in for the kyberia backend, installed as global.fetch.
+//
+// It serves the same thing the Smarty templates do: an HTML page with the
+// payload embedded as <script type="application/json" id="kymono.*">. Tests
+// describe the data they need, render the app, and inspect `requests` to see
+// what was sent.
+//
+//   const backend = mockBackend({ k: rawKItems(6) })
+//   renderApp('/k')
+//   ...
+//   expect(backend.posts('/id/601/')).toHaveLength(1)
+import { config } from '@/config'
+import type {
+  RawBookmarkCategory,
+  RawConfigureResponse,
+  RawFriendSubmission,
+  RawKItem,
+  RawLastKItem,
+  RawMailMessage,
+  RawNode,
+  RawNodeResponse,
+  RawPeopleItem,
+  RawReply,
+} from '@/utils/parse'
+import { TEST_ANTICSRF, TEST_USER_ID } from './fixtures'
+
+export interface BackendData {
+  people: RawPeopleItem[]
+  replies: RawReply[]
+  bookmarks: RawBookmarkCategory[]
+  k: RawKItem[]
+  lastK: RawLastKItem[]
+  submissions: RawFriendSubmission[]
+  mail: RawMailMessage[]
+  /** Unread count returned by /ajax/check_new_mail.php */
+  mailCount: number
+  /** Node pages keyed by node id. Unknown ids get the "no permissions" page. */
+  nodes: Record<string, RawNodeResponse>
+}
+
+export interface RecordedRequest {
+  method: string
+  path: string
+  /** Form fields of a POST body (empty for GET). */
+  form: Record<string, string>
+}
+
+export interface MockResponse {
+  status?: number
+  /** 'opaqueredirect' is what fetch reports for a 302 with redirect: 'manual'. */
+  type?: ResponseType
+  body?: string
+}
+
+type Handler = (
+  req: RecordedRequest
+) => MockResponse | Promise<MockResponse> | undefined | Promise<undefined>
+
+export interface MockBackend {
+  /** Mutable: change it mid-test to simulate new data arriving on the server. */
+  data: BackendData
+  requests: RecordedRequest[]
+  gets: (path?: string) => RecordedRequest[]
+  posts: (path?: string) => RecordedRequest[]
+  /**
+   * Override the response for a path (exact string or RegExp on the pathname).
+   * Return a promise to control timing, or undefined to fall through to the default.
+   */
+  on: (path: string | RegExp, handler: Handler) => void
+  fetch: jest.Mock
+}
+
+/** Wrap a payload the way the server templates do. */
+export function jsonScript(id: string, payload: unknown): string {
+  // PHP's json_encode escapes "/" so a payload can never close the script tag early.
+  const json = JSON.stringify(payload).replace(/<\//g, '<\\/')
+  return `<script type="application/json" id="${id}">\n${json}\n</script>`
+}
+
+export const NO_PERMISSION_PAGE =
+  "<html><body>you don't have permissions for viewing this data node</body></html>"
+
+/** A promise plus its resolve/reject, for tests that need to order responses by hand. */
+export function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function toResponse(mock: MockResponse): Response {
+  const status = mock.status ?? 200
+  const type = mock.type ?? 'basic'
+  const body = mock.body ?? ''
+  return {
+    ok: type !== 'opaqueredirect' && status >= 200 && status < 300,
+    status: type === 'opaqueredirect' ? 0 : status,
+    type,
+    text: () => Promise.resolve(body),
+    json: () => Promise.resolve(JSON.parse(body)),
+  } as Response
+}
+
+/** What templates/configure.*.tpl emits: the node and what the signed-in user may change. */
+function configurePage(node: RawNode): RawConfigureResponse {
+  const canConfigure = node.node_creator === TEST_USER_ID || node.node_permission === 'master'
+  return {
+    node,
+    canConfigure,
+    canEditContent: canConfigure || node.node_permission === 'op',
+    anticsrf: TEST_ANTICSRF,
+  }
+}
+
+function configureNode(node: RawNode, form: Record<string, string>): void {
+  if (form.event === 'configure_node_name') node.node_name = form.node_name
+  if (form.event === 'configure_content') node.node_content = form.node_content
+  if (form.event === 'set_parent') node.node_parent = form.new_parent
+}
+
+export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
+  const data: BackendData = {
+    people: [],
+    replies: [],
+    bookmarks: [],
+    k: [],
+    lastK: [],
+    submissions: [],
+    mail: [],
+    mailCount: 0,
+    nodes: {},
+    ...initial,
+  }
+  const requests: RecordedRequest[] = []
+  const overrides: { path: string | RegExp; handler: Handler }[] = []
+  const t = config.templates
+  const base = config.base // '/id/<app node>/'
+  const anticsrf = jsonScript('kymono.anticsrf', TEST_ANTICSRF)
+
+  const defaultResponse = (req: RecordedRequest): MockResponse => {
+    const { method, path } = req
+
+    if (path === '/ajax/check_new_mail.php') return { body: String(data.mailCount) }
+
+    if (path.startsWith(base)) {
+      const template = path.slice(base.length)
+      switch (template) {
+        case t.people:
+          return { body: jsonScript('kymono.people', data.people) }
+        case t.replies:
+          return { body: jsonScript('kymono.replies', data.replies) }
+        case t.bookmarks:
+          return { body: jsonScript('kymono.bookmarks', data.bookmarks) }
+        case t.k:
+          return { body: jsonScript('kymono.k', data.k) + anticsrf }
+        case t.lastK:
+          return { body: jsonScript('kymono.lastk', data.lastK) + anticsrf }
+        case t.friendsSubmissions:
+          return { body: jsonScript('kymono.friendsSubmissions', data.submissions) }
+        case t.mail:
+          return { body: jsonScript('kymono.mail', data.mail) + anticsrf }
+      }
+      return { status: 404 }
+    }
+
+    const nodeMatch = path.match(/^\/id\/(\d+)(?:\/(\d*))?$/)
+    if (nodeMatch) {
+      const node = data.nodes[nodeMatch[1]]
+      if (method === 'POST') {
+        // Configuring a node is stored, so that reading it back shows the change.
+        if (node) configureNode(node.node, req.form)
+        // Every write (comment, K, book/unbook, mail) answers with a redirect by default.
+        return { type: 'opaqueredirect' }
+      }
+      if (!node) return { body: NO_PERMISSION_PAGE }
+      if (nodeMatch[2] === t.configure) {
+        return { body: jsonScript('kymono.configure', configurePage(node.node)) }
+      }
+      return { body: jsonScript('kymono.node', node) }
+    }
+
+    return { status: 404 }
+  }
+
+  const fetchMock = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), 'http://localhost')
+    const form: Record<string, string> = {}
+    if (init?.body instanceof FormData) {
+      init.body.forEach((value, key) => {
+        form[key] = String(value)
+      })
+    }
+    const req: RecordedRequest = {
+      method: (init?.method ?? 'GET').toUpperCase(),
+      path: url.pathname,
+      form,
+    }
+    requests.push(req)
+
+    for (const { path, handler } of overrides) {
+      const matches = typeof path === 'string' ? path === req.path : path.test(req.path)
+      if (!matches) continue
+      const result = await handler(req)
+      if (result) return toResponse(result)
+    }
+    return toResponse(defaultResponse(req))
+  })
+  globalThis.fetch = fetchMock as unknown as typeof fetch
+
+  const select = (method: string) => (path?: string) =>
+    requests.filter((r) => r.method === method && (path === undefined || r.path === path))
+
+  return {
+    data,
+    requests,
+    gets: select('GET'),
+    posts: select('POST'),
+    on: (path, handler) => {
+      // Latest registration wins.
+      overrides.unshift({ path, handler })
+    },
+    fetch: fetchMock,
+  }
+}

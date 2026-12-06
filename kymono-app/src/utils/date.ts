@@ -19,6 +19,16 @@ export function parseVisitDate(dateStr: string): Date | null {
 }
 
 /**
+ * Parse a server timestamp ("YYYY-MM-DD HH:MM:SS", read as local time).
+ * `new Date(string)` is only specified for ISO strings, so the server format is
+ * parsed by hand; anything else falls back to the Date constructor.
+ * Never throws: unparseable input yields an Invalid Date.
+ */
+export function parseServerDate(dateStr: string): Date {
+  return parseVisitDate(dateStr) ?? new Date(dateStr)
+}
+
+/**
  * Calculate minutes since a Date object
  */
 export function minutesSince(date: Date | null): number {
@@ -55,7 +65,8 @@ export function formatRelativeDate(date: Date): string {
   if (hours < 24) return `${hours}h`
   if (days < 7) return `${days}d`
   if (weeks < 5) return `${weeks}w`
-  if (months < 12) return `${months}mo`
+  // 360-364 days is already 12 thirty-day "months" but not yet a year
+  if (years < 1) return `${Math.min(months, 11)}mo`
   return `${years}y`
 }
 
@@ -63,5 +74,5 @@ export function formatRelativeDate(date: Date): string {
  * Format a date string as relative time
  */
 export function formatRelativeString(dateStr: string): string {
-  return formatRelativeDate(new Date(dateStr))
+  return formatRelativeDate(parseServerDate(dateStr))
 }

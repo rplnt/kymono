@@ -1,13 +1,17 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useMemo } from 'react'
 import type { FriendSubmission } from '@/types'
 import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
 import { fetchFriendsSubmissions, getVisitedSet } from '@/utils'
-import { HomeModule } from '@/components/HomeModule'
+import { HomeModule, useModuleData } from '@/components/HomeModule'
+import { NodeLink } from '@/components/NodeLink'
 
 const MAX_DISPLAY = 8
-const MIN_SUBMISSIONS = 2
+// A node is hot once it has this many recent submissions
+const MIN_SUBMISSIONS = 3
+// Parents that collect submissions without being a place worth listing
+const IGNORED_PARENTS = new Set(['123456'])
+const NO_SUBMISSIONS: FriendSubmission[] = []
 
 interface HotNode {
   parentId: string
@@ -17,31 +21,19 @@ interface HotNode {
 }
 
 export function HotNodes({ forceRefresh }: { forceRefresh?: boolean }) {
-  const navigate = useNavigate()
-  const [submissions, setSubmissions] = useState<FriendSubmission[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [enabled] = useConfigValue(CONFIG_PATHS.HOT_NODES_ENABLED)
-
-  const loadData = useCallback(async (force = false) => {
-    setLoading(true)
-    setError(null)
-    try {
-      const data = await fetchFriendsSubmissions(force)
-      setSubmissions(data)
-    } catch (err) {
-      console.error('Failed to load hot nodes:', err)
-      setError('fial')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (enabled) {
-      loadData(forceRefresh)
-    }
-  }, [loadData, enabled, forceRefresh])
+  const [enabled] = useConfigValue<boolean>(CONFIG_PATHS.HOT_NODES_ENABLED)
+  const {
+    data: submissions,
+    loading,
+    error,
+    reload,
+  } = useModuleData({
+    fetcher: fetchFriendsSubmissions,
+    initial: NO_SUBMISSIONS,
+    enabled,
+    forceRefresh,
+    errorText: 'fial',
+  })
 
   const hotNodes = useMemo(() => {
     const grouped = new Map<string, HotNode>()
@@ -64,17 +56,12 @@ export function HotNodes({ forceRefresh }: { forceRefresh?: boolean }) {
     }
 
     return Array.from(grouped.values())
-      .filter((node) => node.count > MIN_SUBMISSIONS && node.parentId !== '123456')
+      .filter((node) => node.count >= MIN_SUBMISSIONS && !IGNORED_PARENTS.has(node.parentId))
       .sort((a, b) => b.count - a.count || (b.latestCreatedAt > a.latestCreatedAt ? 1 : -1))
       .slice(0, MAX_DISPLAY)
   }, [submissions])
 
-  const visited = useMemo(() => getVisitedSet(), [hotNodes])
-
-  const handleClick = (e: React.MouseEvent, nodeId: string) => {
-    e.preventDefault()
-    navigate(`/id/${nodeId}`)
-  }
+  const visited = getVisitedSet()
 
   if (!enabled) {
     return null
@@ -88,19 +75,18 @@ export function HotNodes({ forceRefresh }: { forceRefresh?: boolean }) {
       error={error}
       empty={hotNodes.length === 0}
       emptyMessage="No hot nodes right now"
-      onReload={() => loadData(true)}
+      onReload={reload}
     >
       {hotNodes.length > 0 && (
         <div className="quick-bookmarks-list">
           {hotNodes.map((node) => (
             <div key={node.parentId} className="bookmark list-row">
-              <a
-                href={`/id/${node.parentId}`}
+              <NodeLink
+                id={node.parentId}
                 className={`book-name node-link text-fade-right${visited.has(node.parentId) ? ' visited' : ''}`}
-                onClick={(e) => handleClick(e, node.parentId)}
               >
                 {node.parentName}
-              </a>
+              </NodeLink>
               <span className="book-unread">
                 <span className="book-unread-count">{node.count}</span>
               </span>

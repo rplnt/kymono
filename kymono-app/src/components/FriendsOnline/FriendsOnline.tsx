@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
 import type { Person } from '@/types'
 import { truncate } from '@/utils'
+import { NodeLink } from '@/components/NodeLink'
 
 interface FriendsOnlineProps {
   people: Person[]
@@ -14,9 +14,7 @@ function formatIdle(minutes: number, seconds: number): string {
   return `${minutes}m`
 }
 
-export function FriendsOnline({ people, onNavigate: onNav }: FriendsOnlineProps) {
-  const navigate = useNavigate()
-
+export function FriendsOnline({ people, onNavigate }: FriendsOnlineProps) {
   const friends = useMemo(
     () =>
       people
@@ -50,17 +48,9 @@ export function FriendsOnline({ people, onNavigate: onNav }: FriendsOnlineProps)
             />
             <div className="friend-info">
               <div className="friend-line-1">
-                <a
-                  href={`#/id/${friend.userId}`}
-                  className="friend-name"
-                  onClick={(e) => {
-                    e.preventDefault()
-                    navigate(`/id/${friend.userId}`)
-                    onNav?.()
-                  }}
-                >
+                <NodeLink id={friend.userId} className="friend-name" onClick={onNavigate}>
                   {friend.login}
-                </a>
+                </NodeLink>
                 {friend.idleMinutes != null && friend.idleSeconds != null && (
                   <span className="friend-idle">
                     {formatIdle(friend.idleMinutes, friend.idleSeconds)}
@@ -69,18 +59,14 @@ export function FriendsOnline({ people, onNavigate: onNav }: FriendsOnlineProps)
               </div>
               {friend.locationId && friend.location && (
                 <div className="friend-line-2">
-                  <a
-                    href={`#/id/${friend.locationId}`}
+                  <NodeLink
+                    id={friend.locationId}
                     className="friend-location"
                     title={friend.location}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      navigate(`/id/${friend.locationId}`)
-                      onNav?.()
-                    }}
+                    onClick={onNavigate}
                   >
                     {truncate(friend.location, 25)}
-                  </a>
+                  </NodeLink>
                 </div>
               )}
             </div>

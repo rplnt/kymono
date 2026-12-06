@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { BookmarkCategory, Bookmark, SearchIndex } from '@/types'
+import { NodeLink } from '@/components/NodeLink'
+import type { BookmarkCategory, Bookmark } from '@/types'
 import { TIME_RANGES, CONFIG_PATHS } from '@/config'
 import { fetchBookmarksData, buildSearchIndex, searchIndex, minutesSince } from '@/utils'
 import { useConfigValue } from '@/contexts'
@@ -47,26 +48,15 @@ export function Bookmarks() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filterText, setFilterText] = useState('')
-  const [showNewOnly, setShowNewOnly] = useState(() => loadFilters().showNewOnly)
-  const [timeRangeIndex, setTimeRangeIndex] = useState(() => loadFilters().timeRangeIndex)
+  const [filters, setFilters] = useState(loadFilters)
+  const { showNewOnly, timeRangeIndex } = filters
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set())
-  const [index, setIndex] = useState<SearchIndex | null>(null)
 
   const loadData = useCallback(async (force = false) => {
     setLoading(true)
     setError(null)
     try {
-      const data = await fetchBookmarksData(force)
-      setCategories(data)
-
-      // Build search index
-      const items: Array<[string, string]> = []
-      data.forEach((cat) => {
-        cat.bookmarks.forEach((bm) => {
-          items.push([bm.name, bm.id])
-        })
-      })
-      setIndex(buildSearchIndex(items))
+      setCategories(await fetchBookmarksData(force))
     } catch (err) {
       console.error('Failed to load bookmarks:', err)
       setError('Failed to load bookmarks')
@@ -81,14 +71,22 @@ export function Bookmarks() {
     loadData()
   }, [loadData])
 
+  const index = useMemo(
+    () =>
+      buildSearchIndex(
+        categories.flatMap((cat) => cat.bookmarks.map((bm): [string, string] => [bm.name, bm.id]))
+      ),
+    [categories]
+  )
+
   const currentTimeRange = TIME_RANGES[timeRangeIndex]
 
   // Filter bookmarks based on criteria
   const isBookmarkVisible = useCallback(
-    (bookmark: Bookmark, searchIds: string[] | null): boolean => {
+    (bookmark: Bookmark, searchIds: Set<string> | null): boolean => {
       // If searching, only show matching bookmarks
       if (searchIds !== null) {
-        return searchIds.includes(bookmark.id)
+        return searchIds.has(bookmark.id)
       }
 
       // Check time range (0 = ALL, no filtering)
@@ -115,7 +113,7 @@ export function Bookmarks() {
 
   // Get visible bookmarks with search applied
   const visibleData = useMemo(() => {
-    const searchIds = filterText && index ? searchIndex(index, filterText) : null
+    const searchIds = filterText ? new Set(searchIndex(index, filterText)) : null
 
     return categories
       .map((cat) => ({
@@ -145,23 +143,17 @@ export function Bookmarks() {
     }
   }
 
-  // Toggle NEW/ALL filter
-  const toggleNewFilter = () => {
-    setShowNewOnly((prev) => {
-      const next = !prev
-      saveFilters({ showNewOnly: next, timeRangeIndex })
-      return next
-    })
+  const updateFilters = (next: BookmarkFilters) => {
+    saveFilters(next)
+    setFilters(next)
   }
 
+  // Toggle NEW/ALL filter
+  const toggleNewFilter = () => updateFilters({ ...filters, showNewOnly: !showNewOnly })
+
   // Cycle time range
-  const cycleTimeRange = () => {
-    setTimeRangeIndex((prev) => {
-      const next = (prev + 1) % TIME_RANGES.length
-      saveFilters({ showNewOnly, timeRangeIndex: next })
-      return next
-    })
-  }
+  const cycleTimeRange = () =>
+    updateFilters({ ...filters, timeRangeIndex: (timeRangeIndex + 1) % TIME_RANGES.length })
 
   // Toggle category collapsed state
   const toggleCategory = (categoryName: string) => {
@@ -174,12 +166,6 @@ export function Bookmarks() {
       }
       return next
     })
-  }
-
-  // Handle bookmark click
-  const handleBookmarkClick = (e: React.MouseEvent, nodeId: string) => {
-    e.preventDefault()
-    navigate(`/id/${nodeId}`)
   }
 
   if (loading) {
@@ -233,10 +219,9 @@ export function Bookmarks() {
           {!collapsedCategories.has(cat.name) &&
             cat.visibleBookmarks.map((bookmark) => (
               <div key={bookmark.id} className="bookmark list-row" data-unread={bookmark.unread}>
-                <a
-                  href={`/id/${bookmark.node}`}
+                <NodeLink
+                  id={bookmark.node}
                   className="book-name node-link text-fade-right"
-                  onClick={(e) => handleBookmarkClick(e, bookmark.node)}
                   dangerouslySetInnerHTML={{ __html: bookmark.nameHtml }}
                 />
                 {(bookmark.unread > 0 || bookmark.hasDescendants) && (

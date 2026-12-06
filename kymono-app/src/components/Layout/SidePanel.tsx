@@ -1,14 +1,16 @@
-import { useEffect, useState, useCallback } from 'react'
-import { NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { useCurrentNode } from '@/contexts'
+import { useEffect, useRef, useState, useCallback } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
+import { useCurrentNode, useUser } from '@/contexts'
 import { config } from '@/config'
 import { FriendsOnline } from '@/components/FriendsOnline'
 import { PeopleList } from '@/components/PeopleList'
 import { LatestReplies } from '@/components/LatestReplies'
+import { NodeLink } from '@/components/NodeLink'
 import { fetchRepliesData, fetchPeopleData, toggleBookmark, getRequestCount } from '@/utils'
-import type { LatestReply, Person } from '@/types'
+import type { LatestReply, NodeData, Person } from '@/types'
 
 import { SIDEBAR_LOADED_KEY as LAST_LOADED_KEY } from '@/utils/configStorage'
+import { isConfigurePath, isNodePath } from '@/utils/nodePath'
 
 interface SidePanelProps {
   isOpen: boolean
@@ -16,17 +18,35 @@ interface SidePanelProps {
   onRepliesShown?: () => void
 }
 
+const formatNodeDate = (date: Date) =>
+  date.toLocaleDateString('sk-SK', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
+// Decreasing indent per ancestor level: each step is smaller than the previous one
+function getAncestorIndent(index: number): number {
+  let indent = 0
+  for (let j = 0; j < index; j++) {
+    indent += Math.max(Math.round(7 * Math.pow(0.93, j)), 2)
+  }
+  return indent
+}
+
+// The same rule the site applies to its own configure form
+const canConfigure = (node: NodeData, userId: string | null) =>
+  node.creatorId === userId || node.permission === 'master' || node.permission === 'op'
+
 export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
   const { currentNode, anticsrf } = useCurrentNode()
-  const navigate = useNavigate()
+  const { userId } = useUser()
   const location = useLocation()
-  const isHome =
-    location.pathname === '/' ||
-    location.pathname === '/home' ||
-    location.pathname === '/bookmarks' ||
-    location.pathname === '/k' ||
-    location.pathname === '/mail'
-  const isNode = location.pathname.startsWith('/id/')
+  // A node page shows the node's details; every other page shows replies and people
+  const isNode = isNodePath(location.pathname)
+  const showLists = !isNode
   const [people, setPeople] = useState<Person[]>([])
   const [replies, setReplies] = useState<LatestReply[]>([])
   const [loading, setLoading] = useState(false)
@@ -37,18 +57,15 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
   const [isBookmarked, setIsBookmarked] = useState(false)
   const [bookmarking, setBookmarking] = useState(false)
 
-  const loadSidebar = useCallback(async (force = false) => {
+  const loadSidebar = useCallback(async () => {
+    // Replies newer than this are listed as new. Read it before loading: the load
+    // itself moves the stored mark forward, and loads may overlap.
+    const shownBefore = localStorage.getItem(LAST_LOADED_KEY)
     setLoading(true)
     setError(null)
     try {
-      const [repliesData, peopleData] = await Promise.all([
-        fetchRepliesData(force),
-        fetchPeopleData(force),
-      ])
-      // Capture the previous threshold before updating — this is what we compare
-      // replies against so the user sees the new ones that triggered the notification.
-      const prevLastLoaded = localStorage.getItem(LAST_LOADED_KEY)
-      setLastLoadedAt(prevLastLoaded)
+      const [repliesData, peopleData] = await Promise.all([fetchRepliesData(), fetchPeopleData()])
+      setLastLoadedAt(shownBefore)
       setReplies(repliesData)
       setPeople(peopleData)
       const newest = repliesData.reduce((max, r) => (r.createdAt > max ? r.createdAt : max), '')
@@ -70,12 +87,18 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
     }
   }, [currentNode])
 
+  // Kept in a ref so that a new callback identity does not reload the lists
+  const onRepliesShownRef = useRef(onRepliesShown)
   useEffect(() => {
-    if (isOpen && isHome) {
+    onRepliesShownRef.current = onRepliesShown
+  })
+
+  useEffect(() => {
+    if (isOpen && showLists) {
       loadSidebar()
-      onRepliesShown?.()
+      onRepliesShownRef.current?.()
     }
-  }, [isOpen, isHome, loadSidebar, onRepliesShown])
+  }, [isOpen, showLists, loadSidebar])
 
   useEffect(() => {
     if (!isOpen) return
@@ -85,28 +108,6 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [isOpen, onClose])
-
-  const handleAuthorClick = (e: React.MouseEvent) => {
-    e.preventDefault()
-    if (currentNode?.creatorId) {
-      navigate(`/id/${currentNode.creatorId}`)
-      onClose()
-    }
-  }
-
-  const handleAncestorClick = (e: React.MouseEvent, nodeId: string) => {
-    e.preventDefault()
-    navigate(`/id/${nodeId}`)
-    onClose()
-  }
-
-  const handleParentClick = (e: React.MouseEvent) => {
-    e.preventDefault()
-    if (currentNode?.parentId) {
-      navigate(`/id/${currentNode.parentId}`)
-      onClose()
-    }
-  }
 
   const handleToggleBookmark = async () => {
     if (bookmarking || !currentNode) return
@@ -132,11 +133,11 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
       {/* Panel */}
       <aside className={`side-panel${isOpen ? ' open' : ''}`} aria-hidden={!isOpen}>
         <div className="side-panel-content">
-          {isHome && loading && replies.length === 0 && (
+          {showLists && loading && replies.length === 0 && (
             <div className="sidebar-loading">loading...</div>
           )}
 
-          {isHome && !loading && error && <div className="sidebar-error">{error}</div>}
+          {showLists && !loading && error && <div className="sidebar-error">{error}</div>}
 
           {isNode && currentNode && (
             <div className="side-panel-node">
@@ -153,56 +154,32 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
               {/* Author (by:) */}
               <div className="node-meta">
                 <span className="node-meta-label">by:</span>
-                <a
-                  href={`#/id/${currentNode.creatorId}`}
-                  className="node-link"
-                  onClick={handleAuthorClick}
-                >
+                <NodeLink id={currentNode.creatorId} className="node-link" onClick={onClose}>
                   {currentNode.owner}
-                </a>
+                </NodeLink>
               </div>
 
               {/* Parent (in:) */}
               {currentNode.parentId && (
                 <div className="node-meta">
                   <span className="node-meta-label">in:</span>
-                  <a
-                    href={`#/id/${currentNode.parentId}`}
-                    className="node-link"
-                    onClick={handleParentClick}
-                  >
+                  <NodeLink id={currentNode.parentId} className="node-link" onClick={onClose}>
                     {currentNode.parentName}
-                  </a>
+                  </NodeLink>
                 </div>
               )}
 
               {/* Created date (at:) */}
               <div className="node-meta">
                 <span className="node-meta-label">at:</span>
-                <span className="node-meta-value">
-                  {currentNode.createdAt.toLocaleDateString('sk-SK', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </span>
+                <span className="node-meta-value">{formatNodeDate(currentNode.createdAt)}</span>
               </div>
 
               {/* Edited date (ed:) - always shown when available */}
               {currentNode.updatedAt && (
                 <div className="node-meta">
                   <span className="node-meta-label">ed:</span>
-                  <span className="node-meta-value">
-                    {currentNode.updatedAt.toLocaleDateString('sk-SK', {
-                      day: '2-digit',
-                      month: '2-digit',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
+                  <span className="node-meta-value">{formatNodeDate(currentNode.updatedAt)}</span>
                 </div>
               )}
 
@@ -211,30 +188,18 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
                 <div className="node-ancestors">
                   <div className="node-ancestors-label section-label">coordinates</div>
                   <div className="node-ancestors-list">
-                    {(() => {
-                      // Decreasing indent per level: each step smaller than previous
-                      const getIndent = (index: number) => {
-                        let indent = 0
-                        for (let j = 0; j < index; j++) {
-                          indent += Math.max(Math.round(7 * Math.pow(0.93, j)), 2)
-                        }
-                        return indent
-                      }
-                      return currentNode.ancestors.map((ancestor, i) => (
-                        <a
-                          key={ancestor.id}
-                          href={`#/id/${ancestor.id}`}
-                          className="node-ancestor-link"
-                          style={{ marginLeft: `${getIndent(i)}px` }}
-                          title={ancestor.id}
-                          onClick={(e) => handleAncestorClick(e, ancestor.id)}
-                        >
-                          <span className="node-ancestor-name text-fade-right">
-                            {ancestor.name}
-                          </span>
-                        </a>
-                      ))
-                    })()}
+                    {currentNode.ancestors.map((ancestor, i) => (
+                      <NodeLink
+                        key={ancestor.id}
+                        id={ancestor.id}
+                        className="node-ancestor-link"
+                        style={{ marginLeft: `${getAncestorIndent(i)}px` }}
+                        title={ancestor.id}
+                        onClick={onClose}
+                      >
+                        <span className="node-ancestor-name text-fade-right">{ancestor.name}</span>
+                      </NodeLink>
+                    ))}
                   </div>
                 </div>
               )}
@@ -260,14 +225,24 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
               >
                 {isBookmarked ? 'unbook' : 'book'}
               </button>
+
+              {canConfigure(currentNode, userId) && !isConfigurePath(location.pathname) && (
+                <NavLink
+                  to={`/configure/${currentNode.id}`}
+                  className="sidebar-configure-link"
+                  onClick={onClose}
+                >
+                  configure
+                </NavLink>
+              )}
             </div>
           )}
 
-          {isHome && (
+          {showLists && (
             <LatestReplies replies={replies} lastLoadedAt={lastLoadedAt} onNavigate={onClose} />
           )}
-          {isHome && <FriendsOnline people={people} onNavigate={onClose} />}
-          {isHome && <PeopleList people={people} onNavigate={onClose} />}
+          {showLists && <FriendsOnline people={people} onNavigate={onClose} />}
+          {showLists && <PeopleList people={people} onNavigate={onClose} />}
         </div>
         <div className="side-panel-footer">
           <NavLink to="/settings" className="side-panel-link" onClick={onClose}>

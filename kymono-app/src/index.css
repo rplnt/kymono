@@ -1073,6 +1073,17 @@ a {
   transition: color var(--transition-fast);
 }
 
+.sidebar-configure-link {
+  display: block;
+  width: fit-content;
+  margin: var(--space-2) auto 0;
+  border-bottom: 1px solid transparent;
+  color: var(--color-text-primary);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.sidebar-configure-link:hover,
 .sidebar-book-btn:hover {
   color: var(--color-phosphor-bright);
   border-bottom-color: var(--color-phosphor-dim);
@@ -1722,6 +1733,55 @@ a {
   font-size: var(--font-size-sm);
 }
 
+/* Node configuration */
+.configure-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: 800px;
+  padding: var(--space-2) var(--space-3);
+}
+
+.configure-heading {
+  font-size: var(--font-size-base);
+  font-weight: normal;
+  color: var(--color-text-secondary);
+}
+
+.configure-node {
+  align-self: flex-start;
+  margin-top: calc(-1 * var(--space-4));
+  overflow-wrap: anywhere;
+}
+
+.configure-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.configure-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.configure-status {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.configure-status.failed {
+  color: var(--color-error);
+}
+
+/* Also while hovered: on a touch screen the hover stays after the first tap */
+.reply-submit.configure-armed,
+.reply-submit.configure-armed:hover:not(:disabled) {
+  border-color: var(--color-error);
+  color: var(--color-error);
+}
+
 .insert-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1881,6 +1941,47 @@ a {
 .responsive-images .comment-content img {
   max-width: 100%;
   height: auto;
+}
+
+/* Images that open in the viewer when tapped (not those inside a link) */
+.zoomable-images .comment-content img,
+.zoomable-images .node-content img {
+  cursor: zoom-in;
+}
+
+.zoomable-images .comment-content a img,
+.zoomable-images .node-content a img {
+  cursor: pointer;
+}
+
+/* Image viewer */
+.image-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background-color: rgba(0, 0, 0, 0.92);
+  cursor: zoom-out;
+  /* Every gesture in here is handled by the viewer, none by the page underneath */
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+.image-viewer img {
+  flex: none;
+  max-width: none;
+  cursor: zoom-in;
+  transition: transform 0.15s ease-out;
+  will-change: transform;
+}
+
+/* Until the real size of the image is known */
+.image-viewer img.image-viewer-unsized {
+  max-width: 100%;
+  max-height: 100%;
 }
 
 .comment-content a {
@@ -2477,8 +2578,8 @@ a {
   opacity: 1;
 }
 
-.menu-item-mail,
-.menu-item-sidebar {
+/* Any menu item can carry a badge */
+.menu-item {
   position: relative;
 }
 

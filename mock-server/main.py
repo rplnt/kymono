@@ -1,6 +1,11 @@
 import argparse
+import email
+import email.policy
+import json
 import random
+import re
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -35,21 +40,95 @@ def configure_proxy(host: str, phpsessid: str) -> None:
     PROXY_PHPSESSID = phpsessid
 
 
+def form_fields(body: bytes, content_type: str) -> dict[str, str]:
+    """Parse a form body (multipart or urlencoded) into its fields."""
+    if content_type.lower().startswith("multipart/form-data"):
+        message = email.message_from_bytes(
+            b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + body,
+            policy=email.policy.HTTP,
+        )
+        fields: dict[str, str] = {}
+        for part in message.iter_parts():
+            name = part.get_param("name", header="content-disposition")
+            if isinstance(name, str):
+                fields[name] = (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
+        return fields
+    return {
+        name: values[0]
+        for name, values in parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True).items()
+    }
+
+
+# Mock mode: what was configured since the server started, per node id. Saved pages
+# are served with these applied, so that reading a node back shows the change.
+CONFIGURED: dict[str, dict[str, str]] = {}
+
+CONFIGURE_TEMPLATE = "9352953"
+
+CONFIGURE_EVENTS = {
+    # event: (form field, node field)
+    "configure_node_name": ("node_name", "node_name"),
+    "configure_content": ("node_content", "node_content"),
+    "set_parent": ("new_parent", "node_parent"),
+}
+
+NODE_JSON = re.compile(
+    r'(<script[^>]*id="kymono\.(?:node|configure)"[^>]*>)([\s\S]*?)(</script>)', re.IGNORECASE
+)
+
+
+def saved_role(node_id: str) -> dict[str, str]:
+    """The role the saved configure page of a node gives the user, if there is one.
+
+    Applied to every page of the node, so that the node page offers the configuration
+    its configure page allows.
+    """
+    file_path = HTML_DIR / "nodes" / node_id / f"{CONFIGURE_TEMPLATE}.html"
+    if not file_path.exists():
+        return {}
+    match = NODE_JSON.search(file_path.read_text(encoding="utf-8"))
+    role = json.loads(match.group(2))["node"].get("node_permission") if match else None
+    return {"node_permission": role} if role else {}
+
+
+def with_configuration(node_id: str, html: str) -> str:
+    """Apply what was configured in this run to the node of a saved page."""
+    changes = {**saved_role(node_id), **CONFIGURED.get(node_id, {})}
+    if not changes:
+        return html
+
+    def patch(match: re.Match[str]) -> str:
+        data = json.loads(match.group(2))
+        data["node"].update(changes)
+        # PHP escapes "/" too, which keeps a payload from closing the script tag early
+        payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+        return f"{match.group(1)}\n{payload}\n{match.group(3)}"
+
+    return NODE_JSON.sub(patch, html)
+
+
 async def proxy_post(path: str, body: bytes, content_type: str) -> Response:
-    """Forward POST request to the proxy target."""
+    """Forward POST request to the proxy target.
+
+    Redirects are passed back instead of followed: the server answers a successful
+    write with a redirect, and the app tells success from failure by that.
+    """
     url = f"{PROXY_HOST}{path}"
     cookies = {"PHPSESSID": PROXY_PHPSESSID}
     headers = {"content-type": content_type}
 
     async with httpx.AsyncClient() as client:
         response = await client.post(
-            url, content=body, headers=headers, cookies=cookies, follow_redirects=True
+            url, content=body, headers=headers, cookies=cookies, follow_redirects=False
         )
         print(f"PROXY POST: {path} -> {response.status_code} ({len(response.content)} bytes)")
+        out_headers = {"content-type": response.headers.get("content-type", "text/html")}
+        if "location" in response.headers:
+            out_headers["location"] = response.headers["location"]
         return Response(
             content=response.content,
             status_code=response.status_code,
-            headers={"content-type": response.headers.get("content-type", "text/html")},
+            headers=out_headers,
         )
 
 
@@ -110,7 +189,7 @@ async def get_node_template(node_id: str, template_id: str, request: Request) ->
     if not file_path.exists():
         raise HTTPException(status_code=404, detail=f"Node {node_id} template {template_id} not found")
 
-    return HTMLResponse(content=file_path.read_text(encoding="utf-8"))
+    return HTMLResponse(content=with_configuration(node_id, file_path.read_text(encoding="utf-8")))
 
 
 @app.post("/id/{node_id}/{template_id}")
@@ -134,14 +213,22 @@ async def post_node(node_id: str, request: Request) -> Response:
         content_type = request.headers.get("content-type", "")
         return await proxy_post(f"/id/{node_id}", body, content_type)
 
-    body = await request.body()
+    fields = form_fields(await request.body(), request.headers.get("content-type", ""))
+    event = fields.get("event")
+
+    # Node configuration: kept in memory, answered with a redirect like the real server
+    if event in CONFIGURE_EVENTS:
+        form_field, node_field = CONFIGURE_EVENTS[event]
+        CONFIGURED.setdefault(node_id, {})[node_field] = fields.get(form_field, "")
+        print(f"MOCK POST: /id/{node_id} ({event})")
+        return Response(status_code=302, headers={"Location": f"/id/{node_id}"})
 
     # Mail send (node 24)
-    if node_id == "24" and b"event" in body and b"send" in body:
-        print(f"MOCK POST: /id/24 (send mail)")
+    if node_id == "24" and event == "send":
+        print("MOCK POST: /id/24 (send mail)")
         return Response(status_code=302, headers={"Location": "/id/24"})
 
-    if b"event" in body and b"K" in body:
+    if event == "K":
         print(f"MOCK POST: /id/{node_id} (give K)")
         r = random.random()
         if r < 0.25:
@@ -155,7 +242,7 @@ async def post_node(node_id: str, request: Request) -> Response:
             return PlainTextResponse("you don't have permissions for viewing this data node")
         return PlainTextResponse("ok")
 
-    print(f"MOCK POST: /id/{node_id}")
+    print(f"MOCK POST: /id/{node_id} (event: {event})")
     return JSONResponse({"status": "ok"})
 
 

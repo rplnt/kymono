@@ -1,0 +1,5 @@
+/** Pages about one node: there the side panel shows the node, not replies and people. */
+export const isNodePath = (pathname: string) =>
+  pathname.startsWith('/id/') || isConfigurePath(pathname)
+
+export const isConfigurePath = (pathname: string) => pathname.startsWith('/configure/')

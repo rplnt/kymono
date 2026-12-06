@@ -1,40 +1,27 @@
 import { config } from '@/config'
+import { fetchWithTimeout } from './api'
+import { startPoller } from './poller'
+
+const MAIL_CHECK_INTERVAL_MS = 60_000
 
 /**
- * Start a background runner that polls for new mail count every 60 seconds.
- * Returns a stop function to clean up the interval.
+ * Poll the unread mail count once a minute (paused while the tab is hidden).
+ * Returns a stop function.
  */
 export function startMailChecker(onCount: (n: number) => void): () => void {
-  let stopped = false
-  let timerId: ReturnType<typeof setTimeout> | null = null
+  let active = true
 
-  const check = async () => {
-    try {
-      const url = `${config.apiBase}/ajax/check_new_mail.php`
-      const response = await fetch(url, { redirect: 'manual' })
-      if (response.type === 'opaqueredirect' || !response.ok) return
-      const text = await response.text()
-      const count = parseInt(text.split(';')[0], 10)
-      if (!isNaN(count) && !stopped) {
-        onCount(count)
-      }
-    } catch {
-      // silently ignore errors
-    }
-  }
-
-  const schedule = () => {
-    if (stopped) return
-    timerId = setTimeout(() => {
-      check().then(schedule)
-    }, 60_000)
-  }
-
-  // Initial check, then schedule
-  check().then(schedule)
+  const stop = startPoller(async () => {
+    const url = `${config.apiBase}/ajax/check_new_mail.php`
+    const response = await fetchWithTimeout(url, { redirect: 'manual' })
+    // A redirect means the session is gone; keep showing the last known count
+    if (response.type === 'opaqueredirect' || !response.ok) return
+    const count = parseInt((await response.text()).split(';')[0], 10)
+    if (active && !isNaN(count)) onCount(count)
+  }, MAIL_CHECK_INTERVAL_MS)
 
   return () => {
-    stopped = true
-    if (timerId !== null) clearTimeout(timerId)
+    active = false
+    stop()
   }
 }

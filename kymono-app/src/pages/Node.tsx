@@ -1,14 +1,24 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import type { NodeData, NodeComment } from '@/types'
 import { useCurrentNode, useConfigValue } from '@/contexts'
 import { fetchNodeData, scrollToElement, recordVisit, toggleStar, isStarred } from '@/utils'
 import { useTitle } from '@/utils/useTitle'
+import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
+import { layoutThread } from '@/utils/thread'
+import { useHistoryState } from '@/utils/useHistoryState'
+import type { CollapseState } from '@/utils/thread'
 import { CONFIG_PATHS } from '@/config'
 import { ChildList } from '@/components/ChildList'
-import { Comment, getCommentIndent } from '@/components/Comment'
+import { Comment } from '@/components/Comment'
+import { getCommentIndent } from '@/components/commentIndent'
 import { NodeHeader } from '@/components/NodeHeader'
 import { ReplyForm } from '@/components/ReplyForm'
+
+const NOTHING_COLLAPSED = new Map<string, CollapseState>()
+
+// Templates whose children are listed by name instead of shown as a thread
+const isListTemplate = (templateId: string) => templateId === '2' || templateId === '14'
 
 export function Node() {
   const { nodeId } = useParams<{ nodeId: string }>()
@@ -17,116 +27,106 @@ export function Node() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [comments, setComments] = useState<NodeComment[]>([])
-  const [contentCollapsed, setContentCollapsed] = useState(false)
-  const [collapsedComments, setCollapsedComments] = useState<Map<string, 'body' | 'subtree'>>(
-    new Map()
+  // What was revealed and collapsed belongs to the history entry: coming back to the
+  // node finds the page as long as it was, so the scroll position still fits.
+  const [topicCollapsed, setTopicCollapsed] = useHistoryState<boolean | null>('node.topic', null)
+  const [collapsedComments, setCollapsedComments] = useHistoryState(
+    'node.collapsed',
+    NOTHING_COLLAPSED
   )
   const [progressiveComments] = useConfigValue<boolean>(CONFIG_PATHS.NODE_PROGRESSIVE_COMMENTS)
   const [autoLoadCommentsOnScroll] = useConfigValue<boolean>(
     CONFIG_PATHS.NODE_AUTO_LOAD_COMMENTS_SCROLL
   )
   const [hideTopic] = useConfigValue<boolean>(CONFIG_PATHS.NODE_HIDE_TOPIC)
-  const [visibleBatches, setVisibleBatches] = useState(1)
+  const [visibleBatches, setVisibleBatches] = useHistoryState('node.batches', 1)
   const [starred, setStarred] = useState(false)
+  // Identifies the latest load, so a response that arrives late is ignored
+  const loadIdRef = useRef(0)
 
   useTitle(node?.name)
 
-  const toggleCommentCollapsed = (commentId: string, hasChildren: boolean) => {
-    setCollapsedComments((prev) => {
-      const next = new Map(prev)
-      const current = next.get(commentId)
-      if (current === undefined) {
-        next.set(commentId, 'body')
-      } else if (current === 'body' && hasChildren) {
-        next.set(commentId, 'subtree')
-      } else {
-        next.delete(commentId)
+  const toggleCommentCollapsed = useCallback(
+    (commentId: string, hasChildren: boolean) => {
+      setCollapsedComments((prev) => {
+        const next = new Map(prev)
+        const current = next.get(commentId)
+        if (current === undefined) {
+          next.set(commentId, 'body')
+        } else if (current === 'body' && hasChildren) {
+          next.set(commentId, 'subtree')
+        } else {
+          next.delete(commentId)
+        }
+        return next
+      })
+    },
+    [setCollapsedComments]
+  )
+
+  /**
+   * Load the node. A `refresh` keeps what is on screen (and how far it has been
+   * revealed or collapsed) until the new data arrives; a fresh load starts from a spinner.
+   */
+  const loadData = useCallback(
+    async (refresh = false) => {
+      const loadId = ++loadIdRef.current
+      if (!nodeId) {
+        setError('No node ID provided')
+        setLoading(false)
+        return
       }
-      return next
-    })
-  }
 
-  const loadData = useCallback(async () => {
-    if (!nodeId) {
-      setError('No node ID provided')
-      setLoading(false)
-      return
-    }
-
-    setNode(null)
-    setComments([])
-    setCollapsedComments(new Map())
-    setLoading(true)
-    setError(null)
-    try {
-      const response = await fetchNodeData(nodeId)
-      setNode(response.node)
-      setComments(response.children)
-      setCurrentNode(response.node)
-      setAnticsrf(response.anticsrf)
-      recordVisit(nodeId, response.node.name)
-      setStarred(isStarred(nodeId))
-    } catch (err) {
-      console.error('Failed to load node:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load node')
-    } finally {
-      setLoading(false)
-    }
-  }, [nodeId, setCurrentNode, setAnticsrf])
+      if (!refresh) {
+        setNode(null)
+        setComments([])
+        setLoading(true)
+      }
+      setError(null)
+      try {
+        const response = await fetchNodeData(nodeId)
+        if (loadId !== loadIdRef.current) return
+        setNode(response.node)
+        setComments(response.children)
+        setCurrentNode(response.node)
+        setAnticsrf(response.anticsrf)
+        recordVisit(nodeId, response.node.name)
+        setStarred(isStarred(nodeId))
+      } catch (err) {
+        if (loadId !== loadIdRef.current) return
+        console.error('Failed to load node:', err)
+        setError(err instanceof Error ? err.message : 'Failed to load node')
+      } finally {
+        if (loadId === loadIdRef.current) setLoading(false)
+      }
+    },
+    [nodeId, setCurrentNode, setAnticsrf]
+  )
 
   useEffect(() => {
-    window.scrollTo(0, 0)
     loadData()
   }, [loadData])
 
-  // Set initial content collapsed state based on template and hideTopic setting
-  useEffect(() => {
-    if (node) {
-      const tid = node.templateId
-      setContentCollapsed(tid === '21' || (hideTopic && tid !== '4'))
-    }
-  }, [node, hideTopic])
+  // The topic starts hidden for some templates and by setting, until the reader toggles it
+  const templateId = node?.templateId
+  const contentCollapsed =
+    topicCollapsed ?? (templateId === '21' || (hideTopic && templateId !== '4'))
 
-  // Reset visible batches when comments change
-  useEffect(() => {
-    setVisibleBatches(1)
-  }, [comments])
-
-  const minDepth = useMemo(
-    () =>
-      comments.length > 0
-        ? comments.reduce((min, c) => (c.depth < min ? c.depth : min), comments[0].depth)
-        : 0,
-    [comments]
+  const thread = useMemo(
+    () => layoutThread(comments, collapsedComments, progressiveComments ? visibleBatches : null),
+    [comments, collapsedComments, progressiveComments, visibleBatches]
   )
 
-  const topLevelCount = useMemo(
-    () => comments.filter((c) => c.depth === minDepth).length,
-    [comments, minDepth]
+  const showNextBatch = useCallback(
+    () => setVisibleBatches((prev) => prev + 1),
+    [setVisibleBatches]
   )
 
-  // Auto-load comments on scroll
-  useEffect(() => {
-    if (!progressiveComments || !autoLoadCommentsOnScroll || comments.length === 0) return
-    const onScroll = () => {
-      if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 100) {
-        setVisibleBatches((prev) => (prev < topLevelCount ? prev + 1 : prev))
-      }
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [progressiveComments, autoLoadCommentsOnScroll, comments, topLevelCount])
-
-  // Fill screen on initial load when content is short
-  useEffect(() => {
-    if (!progressiveComments || !autoLoadCommentsOnScroll || comments.length === 0) return
-    const raf = requestAnimationFrame(() => {
-      if (window.innerHeight >= document.body.offsetHeight - 100) {
-        setVisibleBatches((prev) => (prev < topLevelCount ? prev + 1 : prev))
-      }
-    })
-    return () => cancelAnimationFrame(raf)
-  }, [progressiveComments, autoLoadCommentsOnScroll, comments, visibleBatches, topLevelCount])
+  useProgressiveReveal({
+    enabled: progressiveComments && autoLoadCommentsOnScroll && thread.remainingBatches > 0,
+    revealed: visibleBatches,
+    onReveal: showNextBatch,
+  })
 
   // Clear current node when leaving
   useEffect(() => {
@@ -140,6 +140,8 @@ export function Node() {
     if (commentsEl) scrollToElement(commentsEl)
   }
 
+  const reloadAfterReply = useCallback(() => loadData(true), [loadData])
+
   if (loading) {
     return (
       <div>
@@ -152,7 +154,7 @@ export function Node() {
     return (
       <div className="error-container">
         <p className="error-message">{error}</p>
-        <button className="btn btn-retry" onClick={loadData}>
+        <button className="btn btn-retry" onClick={() => loadData()}>
           Retry
         </button>
       </div>
@@ -167,145 +169,59 @@ export function Node() {
     )
   }
 
+  const isList = isListTemplate(node.templateId)
+
   return (
     <div className="node-view">
       <NodeHeader
+        key={`header-${node.id}`}
         node={node}
         contentCollapsed={contentCollapsed}
-        onToggleContentCollapsed={() => setContentCollapsed((prev) => !prev)}
+        onToggleContentCollapsed={() => setTopicCollapsed(!contentCollapsed)}
         starred={starred}
         onToggleStar={() => setStarred(toggleStar(node.id, node.name))}
         onScrollToComments={scrollToComments}
       />
 
-      {/* Reply form - hidden for list templates (2, 14) */}
-      {node.templateId !== '2' && node.templateId !== '14' && !node.canWrite && (
-        <p className="node-readonly">prava nie sa</p>
+      {!isList && !node.canWrite && <p className="node-readonly">prava nie sa</p>}
+
+      {!isList && node.canWrite && (
+        <ReplyForm
+          key={`reply-${node.id}`}
+          nodeId={node.id}
+          anticsrf={anticsrf}
+          onSubmitted={reloadAfterReply}
+        />
       )}
 
-      {node.templateId !== '2' && node.templateId !== '14' && node.canWrite && nodeId && (
-        <ReplyForm nodeId={nodeId} anticsrf={anticsrf} onSubmitted={loadData} />
-      )}
-
-      {/* Comments section */}
       <div className="node-comments">
-        {comments.length > 0 && (node.templateId === '2' || node.templateId === '14') ? (
-          <ChildList items={comments} />
-        ) : comments.length > 0 ? (
-          (() => {
-            // Find top-level comment indices (level === 0)
-            const topLevelIndices: number[] = []
-            comments.forEach((c, i) => {
-              if (c.depth === minDepth) topLevelIndices.push(i)
-            })
-
-            // Determine which comments to display
-            let displayComments = comments
-            let remainingBatches = 0
-            let nextBatchSize = 0
-            if (progressiveComments && topLevelIndices.length > 0) {
-              const cutoffBatch = Math.min(visibleBatches, topLevelIndices.length)
-              remainingBatches = topLevelIndices.length - cutoffBatch
-              if (cutoffBatch < topLevelIndices.length) {
-                displayComments = comments.slice(0, topLevelIndices[cutoffBatch])
-                const nextEnd =
-                  cutoffBatch + 1 < topLevelIndices.length
-                    ? topLevelIndices[cutoffBatch + 1]
-                    : comments.length
-                nextBatchSize = nextEnd - topLevelIndices[cutoffBatch]
-              }
-            }
-
-            let skipBelowDepth: number | null = null
-            let skipParentId: string | null = null
-            const visibleComments: NodeComment[] = []
-            const hiddenCounts = new Map<string, number>()
-            for (const comment of displayComments) {
-              if (skipBelowDepth !== null && comment.depth > skipBelowDepth) {
-                hiddenCounts.set(skipParentId!, (hiddenCounts.get(skipParentId!) || 0) + 1)
-                continue
-              }
-              if (collapsedComments.get(comment.id) === 'subtree') {
-                skipBelowDepth = comment.depth
-                skipParentId = comment.id
-              } else {
-                skipBelowDepth = null
-                skipParentId = null
-              }
-              visibleComments.push(comment)
-            }
-
-            return (
-              <>
-                {visibleComments.map((comment, idx) => {
-                  const level = Math.floor((comment.depth - minDepth) / 8)
-                  const hiddenCount = hiddenCounts.get(comment.id)
-
-                  const findSibling = (dir: 'prev' | 'next') => {
-                    if (dir === 'next') {
-                      for (let i = idx + 1; i < visibleComments.length; i++) {
-                        if (
-                          visibleComments[i].depth === comment.depth &&
-                          visibleComments[i].parentId === comment.parentId
-                        )
-                          return visibleComments[i].id
-                        if (visibleComments[i].depth < comment.depth) break
-                      }
-                    } else {
-                      for (let i = idx - 1; i >= 0; i--) {
-                        if (
-                          visibleComments[i].depth === comment.depth &&
-                          visibleComments[i].parentId === comment.parentId
-                        )
-                          return visibleComments[i].id
-                        if (visibleComments[i].depth < comment.depth) break
-                      }
-                    }
-                    return null
-                  }
-                  const prevId =
-                    findSibling('prev') || (idx > 0 ? visibleComments[idx - 1].id : null)
-                  const nextId = findSibling('next')
-                  const scrollTo = (elId: string) => {
-                    const el = document.getElementById(`comment-${elId}`)
-                    if (el) scrollToElement(el)
-                  }
-
-                  return (
-                    <div key={comment.id}>
-                      <Comment
-                        comment={comment}
-                        level={level}
-                        collapsed={collapsedComments.get(comment.id)}
-                        onToggleCollapse={() =>
-                          toggleCommentCollapsed(comment.id, comment.childrenCount > 0)
-                        }
-                        onPrev={prevId ? () => scrollTo(prevId) : null}
-                        onNext={nextId ? () => scrollTo(nextId) : null}
-                      />
-                      {hiddenCount && (
-                        <div
-                          className="hidden-subtree-indicator"
-                          style={{ marginLeft: `${getCommentIndent(level + 1)}px` }}
-                        >
-                          {hiddenCount} {hiddenCount === 1 ? 'child' : 'children'} hidden
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-                {progressiveComments && remainingBatches > 0 && (
-                  <button
-                    className="btn btn-show-more"
-                    onClick={() => setVisibleBatches((prev) => prev + 1)}
+        {isList
+          ? comments.length > 0 && <ChildList items={comments} />
+          : thread.rows.map(({ comment, level, prevId, nextId, hiddenCount }) => (
+              <div key={comment.id}>
+                <Comment
+                  comment={comment}
+                  level={level}
+                  collapsed={collapsedComments.get(comment.id)}
+                  onToggleCollapse={toggleCommentCollapsed}
+                  prevId={prevId}
+                  nextId={nextId}
+                />
+                {hiddenCount > 0 && (
+                  <div
+                    className="hidden-subtree-indicator"
+                    style={{ marginLeft: `${getCommentIndent(level + 1)}px` }}
                   >
-                    display next {nextBatchSize} ({remainingBatches} remaining)
-                  </button>
+                    {hiddenCount} {hiddenCount === 1 ? 'child' : 'children'} hidden
+                  </div>
                 )}
-              </>
-            )
-          })()
-        ) : null}
+              </div>
+            ))}
+        {!isList && thread.remainingBatches > 0 && (
+          <button className="btn btn-show-more" onClick={showNextBatch}>
+            display next {thread.nextBatchSize} ({thread.remainingBatches} remaining)
+          </button>
+        )}
       </div>
     </div>
   )

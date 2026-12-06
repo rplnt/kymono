@@ -1,10 +1,12 @@
-import { useState, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
 import type { NodeData } from '@/types'
 import { useCurrentNode, useConfigValue, useFriends, useUser } from '@/contexts'
-import { giveKarma } from '@/utils'
+import { useContentLinks } from '@/utils/useContentLinks'
+import { useGiveK } from '@/utils/useGiveK'
 import { config, CONFIG_PATHS } from '@/config'
+import { UserAvatar } from '@/components/Avatar'
 import { ExternalLinkIcon } from '@/components/ExternalLinkIcon'
+import { GiveKButton } from '@/components/GiveK'
+import { NodeLink } from '@/components/NodeLink'
 import { Timestamp } from '@/components/Timestamp'
 
 interface NodeHeaderProps {
@@ -16,6 +18,8 @@ interface NodeHeaderProps {
   onScrollToComments: () => void
 }
 
+const stopPropagation = (e: React.MouseEvent) => e.stopPropagation()
+
 export function NodeHeader({
   node,
   contentCollapsed,
@@ -24,67 +28,33 @@ export function NodeHeader({
   onToggleStar,
   onScrollToComments,
 }: NodeHeaderProps) {
-  const navigate = useNavigate()
   const { userId } = useUser()
   const { isFriend } = useFriends()
   const { anticsrf } = useCurrentNode()
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
+  const k = useGiveK(node.id, anticsrf)
+  const handleContentClick = useContentLinks()
 
-  const [kState, setKState] = useState<'idle' | 'sending' | 'ok' | 'error' | 'nehul' | 'neda-sa'>(
-    'idle'
+  const displayKarma = node.karma + k.given
+  const authorClass =
+    node.creatorId === userId ? ' is-self' : isFriend(node.creatorId) ? ' is-friend' : ''
+
+  const externalLink = (
+    <a
+      href={`${config.externalBase}/id/${node.id}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="node-external-link"
+      title="Open on kyberia.sk"
+      onClick={stopPropagation}
+    >
+      <ExternalLinkIcon />
+    </a>
   )
-  const [karmaOffset, setKarmaOffset] = useState(0)
-
-  const handleGiveK = async () => {
-    if (kState !== 'idle') return
-    setKState('sending')
-    try {
-      const result = await giveKarma(node.id, anticsrf)
-      setKState(result)
-      if (result === 'ok') {
-        setKarmaOffset(1)
-      }
-    } catch {
-      setKState('error')
-    }
-  }
-
-  const handleContentClick = useCallback(
-    (e: React.MouseEvent) => {
-      const target = e.target as HTMLElement
-      const anchor = target.closest('a')
-      if (!anchor) return
-
-      const href = anchor.getAttribute('href')
-      if (!href) return
-
-      const match = href.match(/^\/id\/(\d+)/)
-      if (match) {
-        e.preventDefault()
-        navigate(`/id/${match[1]}`)
-      }
-    },
-    [navigate]
-  )
-
-  const externalUrl = `${config.externalBase}/id/${node.id}`
-  const displayKarma = node.karma + karmaOffset
 
   const kWrap = (
     <div className="give-k-wrap">
-      {node.givenK || kState === 'ok' ? (
-        <span className="give-k-given">k given</span>
-      ) : kState === 'nehul' ? (
-        <span className="give-k-err">nehul</span>
-      ) : kState === 'neda-sa' ? (
-        <span className="give-k-err">neda sa</span>
-      ) : kState === 'error' ? (
-        <span className="give-k-err">err</span>
-      ) : (
-        <button className="give-k-btn" onClick={handleGiveK} disabled={kState === 'sending'}>
-          give k
-        </button>
-      )}
+      <GiveKButton given={node.givenK} state={k.state} onGive={k.give} />
     </div>
   )
 
@@ -94,16 +64,9 @@ export function NodeHeader({
         {node.parentId && (
           <>
             <span className="node-parent-in">in </span>
-            <a
-              href={`#/id/${node.parentId}`}
-              className="node-parent-link"
-              onClick={(e) => {
-                e.preventDefault()
-                navigate(`/id/${node.parentId}`)
-              }}
-            >
+            <NodeLink id={node.parentId} className="node-parent-link">
               {node.parentName || `node ${node.parentId}`}
-            </a>
+            </NodeLink>
           </>
         )}
         <button
@@ -111,45 +74,23 @@ export function NodeHeader({
           onClick={onToggleStar}
           title={starred ? 'Unstar' : 'Star'}
         >
-          {starred ? '\u2605' : '\u2606'}
+          {starred ? '★' : '☆'}
         </button>
       </div>
       {node.templateId === '4' ? (
         /* Submission: render like a comment */
         <div className="comment node-as-comment">
           <div className="comment-header" onClick={onToggleContentCollapsed}>
-            {node.creatorImageUrl ? (
-              <img
-                src={node.creatorImageUrl}
-                alt=""
-                className="comment-avatar avatar-img"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  navigate(`/id/${node.creatorId}`)
-                }}
-              />
-            ) : (
-              <div
-                className="comment-avatar comment-avatar-placeholder"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  navigate(`/id/${node.creatorId}`)
-                }}
-              />
-            )}
+            <UserAvatar userId={node.creatorId} imageUrl={node.creatorImageUrl} />
             <div className="comment-meta">
               <div className="comment-meta-line">
-                <a
-                  href={`#/id/${node.creatorId}`}
-                  className={`comment-author${node.creatorId === userId ? ' is-self' : isFriend(node.creatorId) ? ' is-friend' : ''}`}
-                  onClick={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    navigate(`/id/${node.creatorId}`)
-                  }}
+                <NodeLink
+                  id={node.creatorId}
+                  className={`comment-author${authorClass}`}
+                  onClick={stopPropagation}
                 >
                   {node.owner}
-                </a>
+                </NodeLink>
                 <Timestamp
                   createdAt={node.createdAt}
                   updatedAt={node.updatedAt}
@@ -163,16 +104,7 @@ export function NodeHeader({
                 <span className="comment-title">{node.name || `node ${node.id}`}</span>
               </div>
             </div>
-            <a
-              href={externalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="node-external-link"
-              title="Open on kyberia.sk"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <ExternalLinkIcon />
-            </a>
+            {externalLink}
           </div>
           {!contentCollapsed && (
             <div className="comment-body">
@@ -197,31 +129,14 @@ export function NodeHeader({
               {displayKarma >= 1 && node.templateId !== '2' && node.templateId !== '3' && (
                 <span className="node-karma karma-value">{displayKarma} K</span>
               )}
-              <a
-                href={externalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="node-external-link"
-                title="Open on kyberia.sk"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <ExternalLinkIcon />
-              </a>
+              {externalLink}
             </div>
             <div className="node-header-row">
               <span className="node-meta">
                 <span className="node-meta-label">by</span>
-                <a
-                  href={`#/id/${node.creatorId}`}
-                  className="node-meta-link"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    e.preventDefault()
-                    navigate(`/id/${node.creatorId}`)
-                  }}
-                >
+                <NodeLink id={node.creatorId} className="node-meta-link" onClick={stopPropagation}>
                   {node.owner}
-                </a>
+                </NodeLink>
               </span>
               {node.childrenCount > 0 && (
                 <button

@@ -11,6 +11,10 @@ export {
   fetchRepliesData,
   fetchBookmarksData,
   fetchNodeData,
+  fetchNodeConfiguration,
+  updateNodeTitle,
+  updateNodeContent,
+  moveNodeToBin,
   fetchKData,
   fetchLastKData,
   fetchFriendsSubmissions,
@@ -28,7 +32,7 @@ export type { MailDataResult } from './api'
 export { startMailChecker } from './mailChecker'
 export { startRepliesChecker } from './repliesChecker'
 export { buildSearchIndex, searchIndex, truncate } from './search'
-export { hasConfig, initConfig } from './configStorage'
+export { hasConfig } from './configStorage'
 export { recordVisit, getVisitedSet, getVisitHistory } from './visitHistory'
 export type { VisitEntry } from './visitHistory'
 export { toggleStar, isStarred, getStarredList } from './starred'

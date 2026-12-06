@@ -1,19 +1,19 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useMemo, useState } from 'react'
 import type { NodeComment } from '@/types'
+import { NodeLink } from '@/components/NodeLink'
 
 interface ChildListProps {
   items: NodeComment[]
 }
 
 export function ChildList({ items }: ChildListProps) {
-  const navigate = useNavigate()
   const [filter, setFilter] = useState('')
 
-  const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name))
-  const filtered = filter
-    ? sorted.filter((c) => c.name.toLowerCase().includes(filter.toLowerCase()))
-    : sorted
+  const sorted = useMemo(() => [...items].sort((a, b) => a.name.localeCompare(b.name)), [items])
+  const filtered = useMemo(() => {
+    const needle = filter.toLowerCase()
+    return needle ? sorted.filter((c) => c.name.toLowerCase().includes(needle)) : sorted
+  }, [sorted, filter])
 
   return (
     <>
@@ -27,30 +27,16 @@ export function ChildList({ items }: ChildListProps) {
       />
       {filtered.map((child) => (
         <div key={child.id} className="node-child-item list-row">
-          <a
-            href={`#/id/${child.id}`}
-            className="node-child-name"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate(`/id/${child.id}`)
-            }}
-          >
+          <NodeLink id={child.id} className="node-child-name">
             {child.name || `node ${child.id}`}
-          </a>
+          </NodeLink>
           {child.childrenCount > 0 && (
             <span className="node-child-children">{child.childrenCount}</span>
           )}
           {child.karma > 0 && <span className="node-child-karma karma-value">{child.karma}K</span>}
-          <a
-            href={`#/id/${child.creatorId}`}
-            className="node-child-author"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate(`/id/${child.creatorId}`)
-            }}
-          >
+          <NodeLink id={child.creatorId} className="node-child-author">
             {child.owner}
-          </a>
+          </NodeLink>
         </div>
       ))}
     </>

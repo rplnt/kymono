@@ -1,0 +1,32 @@
+# KyMoNo mock server
+
+Backend for local development of `../kymono-app` (which expects it on port 8099).
+
+```bash
+uv run main.py                                  # mock mode
+uv run main.py --proxy --phpsessid <PHPSESSID>  # proxy mode
+```
+
+## Mock mode
+
+Serves saved pages from `html/` (not in git):
+
+- `html/base/<template id>.html` for `/id/9301167/<template id>`
+- `html/nodes/<node id>/<template id>.html` for `/id/<node id>/<template id>`
+
+A node with a saved configure page (`9352953.html`) gets the `node_permission` of that
+page on its other pages too, so the node page links to the configuration.
+
+Writes are accepted without being stored, with one exception: configuring a node (title,
+content, parent) is kept in memory until the server stops, so that the configuration view
+can read its change back. Sending mail answers with a redirect, like the real server does
+on success; giving K answers at random with success or one of the server's refusals, so
+the error states can be seen.
+
+## Proxy mode
+
+Forwards every request to the real site (`--host`, default `https://kyberia.sk`) with the
+given session cookie. Redirects after a POST are passed back, not followed, because the
+app recognizes a successful write by that redirect.
+
+The session cookie gives full access to the account: do not put it in scripts or commit it.
