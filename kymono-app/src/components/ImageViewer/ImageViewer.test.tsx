@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockBackend } from '@/test/mockBackend'
 import { nodeResponse, rawKItem } from '@/test/fixtures'
@@ -62,6 +62,15 @@ describe('image viewer', () => {
   })
 
   it('does nothing when the setting is off', async () => {
+    setStoredConfig({ 'node.progressiveComments': false, 'global.imageTap': 'off' })
+    await openForum()
+
+    await userEvent.click(photo())
+
+    expect(viewer()).not.toBeInTheDocument()
+  })
+
+  it('stays off for someone who switched the viewer off before the setting changed', async () => {
     setStoredConfig({ 'node.progressiveComments': false, 'global.imageViewer': false })
     await openForum()
 
@@ -169,6 +178,117 @@ describe('image viewer', () => {
     })
   })
 
+  describe('action bar', () => {
+    let copied: string[]
+    const bar = () => document.querySelector('.image-viewer-bar') as HTMLElement
+    const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+
+    beforeEach(async () => {
+      copied = []
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async (text: string) => void copied.push(text) },
+        configurable: true,
+      })
+      await openForum()
+      await userEvent.click(photo())
+    })
+
+    it('shows where the image comes from', () => {
+      expect(within(bar()).getByText('img.example/photo.jpg')).toHaveAttribute('title', PHOTO)
+    })
+
+    it('copies the address of the image, says so, and stays open', async () => {
+      await userEvent.click(within(bar()).getByRole('button', { name: 'Copy URL' }))
+
+      expect(copied).toEqual([PHOTO])
+      expect(await within(bar()).findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+      await pause(1200)
+      expect(viewer()).toBeInTheDocument()
+      expect(within(bar()).getByRole('button', { name: 'Copy URL' })).toBeInTheDocument()
+    })
+
+    it('opens the image address in a new tab', async () => {
+      const open = jest.spyOn(window, 'open').mockImplementation(() => null)
+
+      await userEvent.click(within(bar()).getByRole('button', { name: 'Open image' }))
+
+      expect(open).toHaveBeenCalledWith(PHOTO, '_blank', 'noopener')
+      expect(viewer()).toBeInTheDocument()
+      open.mockRestore()
+    })
+
+    it('does not close the viewer when the bar itself is tapped', async () => {
+      await userEvent.click(within(bar()).getByText('img.example/photo.jpg'))
+      await pause(50)
+
+      expect(viewer()).toBeInTheDocument()
+    })
+
+    it('does not start a swipe that closes the viewer', async () => {
+      await pointer(bar(), 'pointerdown', 200, 700)
+      await pointer(bar(), 'pointermove', 200, 500)
+      await pointer(bar(), 'pointerup', 200, 500)
+      await pause(50)
+
+      expect(viewer()).toBeInTheDocument()
+    })
+
+    it('gets out of the way while the image is zoomed', async () => {
+      const shown = within(viewer() as HTMLElement).getByRole('img')
+      // jsdom loads no images: tell the viewer the size a real one would report
+      Object.defineProperty(shown, 'naturalWidth', { value: 3000 })
+      Object.defineProperty(shown, 'naturalHeight', { value: 2000 })
+      fireEvent.load(shown)
+
+      await userEvent.dblClick(shown)
+      expect(bar()).not.toBeVisible()
+
+      await userEvent.dblClick(shown)
+      expect(bar()).toBeVisible()
+    })
+  })
+
+  describe('room for the action bar', () => {
+    const BAR_HEIGHT = 56
+
+    beforeEach(async () => {
+      // jsdom has no layout: report the height a browser would measure for the bar
+      jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        return this.classList.contains('image-viewer-bar') ? BAR_HEIGHT : 0
+      })
+      await openForum()
+      await userEvent.click(photo())
+    })
+    afterEach(() => jest.restoreAllMocks())
+
+    it('fits a tall image above the bar, not underneath it', () => {
+      const shown = within(viewer() as HTMLElement).getByRole('img')
+      Object.defineProperty(shown, 'naturalWidth', { value: 1000 })
+      Object.defineProperty(shown, 'naturalHeight', { value: 4000 })
+      fireEvent.load(shown)
+
+      // All of the height that the bar leaves, and centred in it
+      expect(shown).toHaveStyle({ height: `${window.innerHeight - BAR_HEIGHT}px` })
+      expect(viewer()).toHaveStyle({ paddingBottom: `${BAR_HEIGHT}px` })
+    })
+
+    it('keeps that room while the image is zoomed and the bar is out of sight', async () => {
+      const shown = within(viewer() as HTMLElement).getByRole('img')
+      Object.defineProperty(shown, 'naturalWidth', { value: 1000 })
+      Object.defineProperty(shown, 'naturalHeight', { value: 4000 })
+      fireEvent.load(shown)
+
+      await userEvent.dblClick(shown)
+
+      expect(document.querySelector('.image-viewer-bar')).not.toBeVisible()
+      // Nothing jumps: the image is still laid out in the same room
+      expect(shown).toHaveStyle({ height: `${window.innerHeight - BAR_HEIGHT}px` })
+      expect(viewer()).toHaveStyle({ paddingBottom: `${BAR_HEIGHT}px` })
+    })
+  })
+
   describe('pull-to-refresh under the viewer', () => {
     const touch = (target: EventTarget, type: string, clientY: number) => {
       const event = new Event(type, { bubbles: true, cancelable: true })
@@ -206,14 +326,42 @@ describe('image viewer', () => {
   })
 })
 
-describe('image viewer setting', () => {
-  it('is offered in the settings, switched on', async () => {
+describe('image tap setting', () => {
+  const choice = async () => {
+    const row = (await screen.findByText('Tapping an image opens')).closest(
+      '.setting-row'
+    ) as HTMLElement
+    return within(row).getByRole('combobox')
+  }
+
+  it('is offered in the settings, set to the viewer', async () => {
     mockBackend()
     renderApp('/settings')
 
-    const row = (await screen.findByText('Tap images to open in a viewer')).closest(
-      '.setting-row'
-    ) as HTMLElement
-    expect(within(row).getByRole('checkbox')).toBeChecked()
+    expect(await choice()).toHaveValue('viewer')
+    expect(
+      within(await choice())
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toEqual(['viewer', 'menu', 'off'])
+  })
+
+  it('shows "off" to someone who had switched the viewer off', async () => {
+    setStoredConfig({ 'global.imageViewer': false })
+    mockBackend()
+    renderApp('/settings')
+
+    expect(await choice()).toHaveValue('off')
+  })
+
+  it('stores the choice and drops the old setting', async () => {
+    setStoredConfig({ 'global.imageViewer': false })
+    mockBackend()
+    renderApp('/settings')
+
+    await userEvent.selectOptions(await choice(), 'menu')
+
+    const stored = JSON.parse(localStorage.getItem('kymono.config') || '{}')
+    expect(stored.global).toEqual({ imageTap: 'menu' })
   })
 })

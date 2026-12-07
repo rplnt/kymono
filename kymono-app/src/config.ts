@@ -82,7 +82,7 @@ export const CONFIG_PATHS = {
   LATEST_SUBMISSIONS_ORDER: 'home.latestSubmissionsOrder',
   RESPONSIVE_YOUTUBE: 'global.responsiveYoutube',
   RESPONSIVE_IMAGES: 'global.responsiveImages',
-  IMAGE_VIEWER: 'global.imageViewer',
+  IMAGE_TAP: 'global.imageTap',
   HOT_NODES_ENABLED: 'home.hotNodesEnabled',
   HOT_NODES_ORDER: 'home.hotNodesOrder',
   FRESH_K_ENABLED: 'home.freshKEnabled',
@@ -90,6 +90,9 @@ export const CONFIG_PATHS = {
   TWO_COLUMN_LAYOUT: 'home.twoColumnLayout',
   PULL_TO_REFRESH: 'global.pullToRefresh',
 } as const
+
+/** What a tap on an image in user-authored content does */
+export type ImageTapMode = 'viewer' | 'menu' | 'off'
 
 // Default module order (single source of truth)
 export const DEFAULT_MODULE_ORDER: string[] = [
@@ -109,7 +112,7 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = {
   [CONFIG_PATHS.COMMENT_TOOLBAR]: true,
   [CONFIG_PATHS.RESPONSIVE_YOUTUBE]: true,
   [CONFIG_PATHS.RESPONSIVE_IMAGES]: true,
-  [CONFIG_PATHS.IMAGE_VIEWER]: true,
+  [CONFIG_PATHS.IMAGE_TAP]: 'viewer',
   [CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED]: true,
   [CONFIG_PATHS.MPN_ENABLED]: true,
   [CONFIG_PATHS.FRIENDS_SUBMISSIONS_ENABLED]: true,

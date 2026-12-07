@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Point, Size, View } from '@/utils/imageZoom'
 import { RESTING, clampView, doubleTapScale, fitSize, maxScale, zoomAbout } from '@/utils/imageZoom'
+import { openInNewTab, urlPreview } from '@/utils/imageUrl'
+import { CopyButton } from './CopyButton'
+import { swallowTouches } from './swallowTouches'
 
 export interface ViewedImage {
   src: string
@@ -21,20 +24,29 @@ const DOUBLE_TAP_MS = 300
 /** Dragging the unzoomed image this far up or down closes the viewer. */
 const DISMISS_PX = 90
 
+/** Keeps taps and drags on the action bar from reaching the viewer's own gestures */
+const keepFromViewer = (e: React.SyntheticEvent) => e.stopPropagation()
+
 const viewportSize = (): Size => ({ width: window.innerWidth, height: window.innerHeight })
 
 /**
  * One image over the whole screen: pinch, double tap or the mouse wheel zooms, a drag
  * moves the zoomed image. A tap beside the image, a swipe up or down, or Escape closes.
+ * A bar along the bottom shows where the image comes from and what can be done with it.
  */
 export function ImageViewer({ image, onClose }: ImageViewerProps) {
   const [natural, setNatural] = useState<Size | null>(image.natural)
-  const [viewport, setViewport] = useState(viewportSize)
+  const [screen, setScreen] = useState(viewportSize)
+  const [barHeight, setBarHeight] = useState(0)
+  // What the image is laid out in: the screen without the action bar, which so never
+  // covers a part of the image
+  const viewport: Size = { width: screen.width, height: Math.max(0, screen.height - barHeight) }
   const [view, setView] = useState<View>(RESTING)
   const [dismissBy, setDismissBy] = useState(0)
   const [gesturing, setGesturing] = useState(false)
 
   const overlayRef = useRef<HTMLDivElement>(null)
+  const barRef = useRef<HTMLDivElement>(null)
   // Gesture bookkeeping; none of it is rendered
   const pointers = useRef(new Map<number, Point>())
   const dragged = useRef(false)
@@ -60,7 +72,7 @@ export function ImageViewer({ image, onClose }: ImageViewerProps) {
 
   useEffect(() => {
     const onResize = () => {
-      setViewport(viewportSize())
+      setScreen(viewportSize())
       setView(RESTING)
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -74,26 +86,33 @@ export function ImageViewer({ image, onClose }: ImageViewerProps) {
     }
   }, [])
 
-  // Touches end here: the page underneath must not scroll or pull-to-refresh. The
-  // wheel zooms. Both need listeners that are allowed to cancel the event.
+  // The height of the bar follows the font size and the device's safe area
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    if (!bar) return
+    const measure = () => setBarHeight(bar.offsetHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [])
+
+  // Touches end here, and the wheel zooms
   useEffect(() => {
     const overlay = overlayRef.current
     if (!overlay) return
-    const swallow = (e: Event) => {
-      e.stopPropagation()
-      if (e.type === 'touchmove' && e.cancelable) e.preventDefault()
-    }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const current = latest.current.view
       const scale = current.scale * Math.exp(-e.deltaY / 300)
       setView(settle(zoomAbout(current, scale, fromCentre(e.clientX, e.clientY))))
     }
-    const touchEvents = ['touchstart', 'touchmove', 'touchend', 'touchcancel']
-    touchEvents.forEach((type) => overlay.addEventListener(type, swallow, { passive: false }))
+    const releaseTouches = swallowTouches(overlay)
+    // A listener that is allowed to cancel the event
     overlay.addEventListener('wheel', onWheel, { passive: false })
     return () => {
-      touchEvents.forEach((type) => overlay.removeEventListener(type, swallow))
+      releaseTouches()
       overlay.removeEventListener('wheel', onWheel)
     }
   }, [])
@@ -187,7 +206,11 @@ export function ImageViewer({ image, onClose }: ImageViewerProps) {
       className="image-viewer"
       role="dialog"
       aria-modal="true"
-      style={fade ? { backgroundColor: `rgba(0, 0, 0, ${0.92 * (1 - fade)})` } : undefined}
+      style={{
+        // The image is centred in what the bar leaves
+        paddingBottom: barHeight,
+        ...(fade > 0 && { backgroundColor: `rgba(0, 0, 0, ${0.92 * (1 - fade)})` }),
+      }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
@@ -210,6 +233,27 @@ export function ImageViewer({ image, onClose }: ImageViewerProps) {
           transition: gesturing ? 'none' : undefined,
         }}
       />
+      {/* Out of sight while the image is zoomed, which may then use the whole screen.
+          It keeps its place, so that nothing moves when it comes and goes. */}
+      <div
+        ref={barRef}
+        className="image-viewer-bar"
+        style={view.scale > 1 ? { visibility: 'hidden' } : undefined}
+        onPointerDown={keepFromViewer}
+        onClick={keepFromViewer}
+      >
+        <span className="image-viewer-url" title={image.src}>
+          {urlPreview(image.src)}
+        </span>
+        <CopyButton className="image-viewer-action" label="Copy URL" text={image.src} />
+        <button
+          type="button"
+          className="image-viewer-action"
+          onClick={() => openInNewTab(image.src)}
+        >
+          Open image
+        </button>
+      </div>
     </div>
   )
 }
