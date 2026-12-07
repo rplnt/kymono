@@ -99,6 +99,25 @@
   user-select: text;
 }
 
+/* The clear button of a search field, in the theme's colours instead of the browser's blue */
+input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-left: var(--space-2);
+  background-color: var(--color-text-secondary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  cursor: pointer;
+}
+
+input[type='search']::-webkit-search-cancel-button:hover {
+  background-color: var(--color-phosphor);
+}
+
 html {
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
@@ -1528,12 +1547,30 @@ a {
   border-bottom: 1px dashed var(--color-phosphor-dim);
 }
 
+/* Tall enough for its buttons to be hit, and they stand apart from each other */
 .node-parent-ref {
   display: flex;
   align-items: center;
+  min-height: 36px;
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
-  margin-bottom: var(--space-1);
+}
+
+.node-parent-ref .node-filter-btn,
+.node-parent-ref .star-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  /* Not `height`: the reset of form elements under #root sets that */
+  min-height: 36px;
+  font-size: 1.15rem;
+}
+
+/* The star itself stays at the edge of the row */
+.node-parent-ref .star-btn {
+  margin-right: -11px;
 }
 
 .node-parent-ref .node-parent-link {
@@ -2854,6 +2891,114 @@ a {
 
 .hide-mood small.mood {
   display: none;
+}
+
+/* ============================================================
+   Node filter
+   ============================================================ */
+.node-filter-btn {
+  background: none;
+  border: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  padding: 0;
+  margin-left: auto;
+  margin-right: var(--space-2);
+  transition: color var(--transition-fast);
+}
+
+.node-filter-btn:hover {
+  color: var(--color-phosphor);
+}
+
+.node-filter-btn.active {
+  color: var(--color-phosphor-bright);
+}
+
+.node-filter-btn + .star-btn {
+  margin-left: 0;
+}
+
+/* Higher up than the other modals: the keyboard takes the lower half of a phone */
+.filter-modal-backdrop {
+  align-items: flex-start;
+  padding-top: 15vh;
+}
+
+.insert-modal-title b {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.filter-modal-hint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.filter-modal-hint .on {
+  color: var(--color-phosphor);
+}
+
+/* What the comments are filtered by, above the matches */
+.filter-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
+  border-bottom: 1px dashed var(--color-phosphor-dim);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.filter-count {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.filter-what {
+  min-width: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* The term opens the filter again */
+.filter-term {
+  border-bottom: 1px dotted var(--color-text-secondary);
+}
+
+.filter-what:hover .filter-term {
+  color: var(--color-phosphor);
+  border-bottom-color: var(--color-phosphor);
+}
+
+.filter-clear {
+  margin-left: auto;
+}
+
+/* Narrows the matches down as it is typed into: a row of its own under the line */
+.filter-status .filter-narrow {
+  flex: 1 0 100%;
+  margin-bottom: 0;
+}
+
+.filter-empty {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-style: italic;
+  padding: var(--space-4) 0;
+}
+
+.comment mark {
+  background: var(--color-phosphor-dim);
+  color: #fff;
+  padding: 0 1px;
 }
 
 /* Star button */

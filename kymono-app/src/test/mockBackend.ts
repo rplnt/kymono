@@ -12,6 +12,7 @@
 import { config } from '@/config'
 import type {
   RawBookmarkCategory,
+  RawChild,
   RawConfigureResponse,
   RawFriendSubmission,
   RawKItem,
@@ -121,6 +122,25 @@ function configureNode(node: RawNode, form: Record<string, string>): void {
   if (form.event === 'set_parent') node.node_parent = form.new_parent
 }
 
+/** The site's own filter of a node's children: one needle, looked for in one place. */
+function filterChildren(children: RawChild[], form: Record<string, string>): RawChild[] {
+  const needle = (form.node_content ?? '').toLowerCase()
+  const has = (text: string) => text.toLowerCase().includes(needle)
+  return children.filter((child) => {
+    switch (form.search_type) {
+      case 'user':
+        // The whole login, not a part of it
+        return child.login.toLowerCase() === needle
+      case 'title':
+        return has(child.node_name)
+      case 'content':
+        return has(child.node_content)
+      default:
+        return has(child.node_name) || has(child.node_content)
+    }
+  })
+}
+
 export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
   const data: BackendData = {
     people: [],
@@ -169,6 +189,11 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
     const nodeMatch = path.match(/^\/id\/(\d+)(?:\/(\d*))?$/)
     if (nodeMatch) {
       const node = data.nodes[nodeMatch[1]]
+      if (method === 'POST' && req.form.template_event === 'filter_by') {
+        if (!node) return { body: NO_PERMISSION_PAGE }
+        const children = filterChildren(node.children, req.form)
+        return { body: jsonScript('kymono.node', { ...node, children }) }
+      }
       if (method === 'POST') {
         // Configuring a node is stored, so that reading it back shows the change.
         if (node) configureNode(node.node, req.form)

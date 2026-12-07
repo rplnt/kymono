@@ -4,6 +4,7 @@ import email.policy
 import json
 import random
 import re
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -77,6 +78,19 @@ NODE_JSON = re.compile(
 )
 
 
+def rewrite_node_json(html: str, change: Callable[[dict], None]) -> str:
+    """Apply a change to the payload a saved node page carries."""
+
+    def patch(match: re.Match[str]) -> str:
+        data = json.loads(match.group(2))
+        change(data)
+        # PHP escapes "/" too, which keeps a payload from closing the script tag early
+        payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+        return f"{match.group(1)}\n{payload}\n{match.group(3)}"
+
+    return NODE_JSON.sub(patch, html)
+
+
 def saved_role(node_id: str) -> dict[str, str]:
     """The role the saved configure page of a node gives the user, if there is one.
 
@@ -97,14 +111,33 @@ def with_configuration(node_id: str, html: str) -> str:
     if not changes:
         return html
 
-    def patch(match: re.Match[str]) -> str:
-        data = json.loads(match.group(2))
-        data["node"].update(changes)
-        # PHP escapes "/" too, which keeps a payload from closing the script tag early
-        payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-        return f"{match.group(1)}\n{payload}\n{match.group(3)}"
+    return rewrite_node_json(html, lambda data: data["node"].update(changes))
 
-    return NODE_JSON.sub(patch, html)
+
+def filtered(html: str, search_type: str, search: str) -> str:
+    """A saved node page with only the children the site's own filter would keep.
+
+    One needle, looked for in one place: the title and the content (or one of them) of a
+    child, or the login of its author, which has to be given in full.
+    """
+    needle = search.lower()
+
+    def text(child: dict, field: str) -> str:
+        return str(child.get(field) or "").lower()
+
+    def keep(child: dict) -> bool:
+        if search_type == "user":
+            return text(child, "login") == needle
+        if search_type == "title":
+            return needle in text(child, "node_name")
+        if search_type == "content":
+            return needle in text(child, "node_content")
+        return needle in text(child, "node_name") or needle in text(child, "node_content")
+
+    def keep_matches(data: dict) -> None:
+        data["children"] = [child for child in data.get("children") or [] if keep(child)]
+
+    return rewrite_node_json(html, keep_matches)
 
 
 async def proxy_post(path: str, body: bytes, content_type: str) -> Response:
@@ -199,6 +232,19 @@ async def post_node_with_template(node_id: str, template_id: str, request: Reque
         body = await request.body()
         content_type = request.headers.get("content-type", "")
         return await proxy_post(f"/id/{node_id}/{template_id}", body, content_type)
+
+    fields = form_fields(await request.body(), request.headers.get("content-type", ""))
+
+    # The filter of a node's children: its saved page, with the children that match
+    if fields.get("template_event") == "filter_by":
+        file_path = HTML_DIR / "nodes" / node_id / f"{template_id}.html"
+        if not file_path.exists():
+            raise HTTPException(status_code=404, detail=f"Node {node_id} template {template_id} not found")
+        search_type = fields.get("search_type", "title_content")
+        search = fields.get("node_content", "")
+        print(f"MOCK POST: /id/{node_id}/{template_id} (filter_by {search_type}: {search!r})")
+        page = with_configuration(node_id, file_path.read_text(encoding="utf-8"))
+        return HTMLResponse(content=filtered(page, search_type, search))
 
     print(f"MOCK POST: /id/{node_id}/{template_id}")
     return JSONResponse({"status": "ok"})

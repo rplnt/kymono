@@ -11,6 +11,7 @@ export {
   fetchRepliesData,
   fetchBookmarksData,
   fetchNodeData,
+  fetchFilteredChildren,
   fetchNodeConfiguration,
   updateNodeTitle,
   updateNodeContent,

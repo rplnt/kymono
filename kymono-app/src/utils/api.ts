@@ -4,6 +4,7 @@ import type {
   Person,
   LatestReply,
   NodeResponse,
+  NodeComment,
   NodeConfiguration,
   KItem,
   FriendSubmission,
@@ -24,6 +25,7 @@ import {
   parseMailMessage,
 } from './parse'
 import { parseServerDate } from './date'
+import type { FilterQuery } from './nodeFilter'
 import type {
   RawBookmarkCategory,
   RawPeopleItem,
@@ -349,6 +351,40 @@ export function fetchNodeData(nodeId: string, templateId?: string): Promise<Node
 
   nodeRequests.set(key, promise)
   return promise
+}
+
+// What the site's filter form calls the two things the app filters by
+const FILTER_SEARCH_TYPE: Record<FilterQuery['kind'], string> = {
+  text: 'title_content',
+  user: 'user',
+}
+
+/**
+ * The comments under a node that match a filter: all of them at once, from anywhere in
+ * the thread. It is the site's own "filter_by", the node page asked for by form.
+ */
+export async function fetchFilteredChildren(
+  nodeId: string,
+  filter: FilterQuery,
+  anticsrf: string | undefined
+): Promise<NodeComment[]> {
+  const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.node}`, {
+    method: 'POST',
+    body: formBody({
+      template_event: 'filter_by',
+      search_type: FILTER_SEARCH_TYPE[filter.kind],
+      node_content: filter.value,
+      anticsrf,
+    }),
+  })
+  const data = extractJson<RawNodeResponse>(html, 'kymono.node')
+  if (!data) {
+    throw new Error(
+      html.includes(NO_PERMISSION) ? NO_PERMISSION : `Failed to filter node ${nodeId}`
+    )
+  }
+  const lastVisit = data.node.last_visit ? parseServerDate(data.node.last_visit) : undefined
+  return (data.children || []).map((c) => parseChildJson(c, lastVisit))
 }
 
 /** What the configuration form of a node needs. Never cached: it is edited from. */

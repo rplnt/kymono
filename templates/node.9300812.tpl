@@ -15,7 +15,11 @@
 {rdelim}
 </script>
 {else}
+{if $template_event eq 'filter_by'}
+{get_threaded_children link='yes' listing_amount=23232322323 offset=0 search_type=$post_vars.search_type search=$post_vars.node_content}
+{else}
 {get_threaded_children link='yes' listing_amount=$listing_amount offset=$offset orderby=$listing_order}
+{/if}
 <script type="application/json" id="kymono.node">
 {ldelim}
 "node": {$node|@json_encode nofilter},

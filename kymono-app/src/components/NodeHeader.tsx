@@ -16,6 +16,10 @@ interface NodeHeaderProps {
   starred: boolean
   onToggleStar: () => void
   onScrollToComments: () => void
+  /** Opens the filter of the node's comments; left out where there is nothing to filter */
+  onOpenFilter?: () => void
+  /** The comments are filtered now */
+  filtered?: boolean
 }
 
 const stopPropagation = (e: React.MouseEvent) => e.stopPropagation()
@@ -27,6 +31,8 @@ export function NodeHeader({
   starred,
   onToggleStar,
   onScrollToComments,
+  onOpenFilter,
+  filtered = false,
 }: NodeHeaderProps) {
   const { userId } = useUser()
   const { isFriend } = useFriends()
@@ -68,6 +74,26 @@ export function NodeHeader({
               {node.parentName || `node ${node.parentId}`}
             </NodeLink>
           </>
+        )}
+        {onOpenFilter && (
+          <button
+            className={`node-filter-btn${filtered ? ' active' : ''}`}
+            onClick={onOpenFilter}
+            title="Filter comments"
+            aria-label="Filter comments"
+          >
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.5" y2="16.5" />
+            </svg>
+          </button>
         )}
         <button
           className={`star-btn${starred ? ' active' : ''}`}

@@ -17,6 +17,10 @@ Serves saved pages from `html/` (not in git):
 A node with a saved configure page (`9352953.html`) gets the `node_permission` of that
 page on its other pages too, so the node page links to the configuration.
 
+Filtering a node's comments (`template_event=filter_by`) answers with the node's saved
+page, keeping the comments that match: the text in the title or content, or the author's
+login in full.
+
 Writes are accepted without being stored, with one exception: configuring a node (title,
 content, parent) is kept in memory until the server stops, so that the configuration view
 can read its change back. Sending mail answers with a redirect, like the real server does
