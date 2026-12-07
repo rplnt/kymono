@@ -298,6 +298,17 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
           {showLists && <PeopleList people={people} onNavigate={onClose} />}
         </div>
         <div className="side-panel-footer">
+          {/* Search is not built here yet, so it opens on the site */}
+          {showLists && (
+            <a
+              href={`${config.externalBase}/id/${config.searchNodeId}`}
+              className="side-panel-link"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              &#8981; Search
+            </a>
+          )}
           <NavLink to="/settings" className="side-panel-link" onClick={onClose}>
             &#9881; Settings
           </NavLink>

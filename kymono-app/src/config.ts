@@ -57,6 +57,8 @@ export const config = {
     { label: 'datas', template: '1757626' },
     { label: 'K', template: '1752584' },
   ],
+  /** The site's search. Not built here, so it is linked on the site. */
+  searchNodeId: '25',
   /** Parent of nodes that were thrown away. */
   binNodeId: '123456',
   mpnBlacklist: new Set([

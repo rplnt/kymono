@@ -388,3 +388,28 @@ describe('node links', () => {
     expect(rows()).toEqual(['stats|by_visit|by_K', 'commanders', 'polls'])
   })
 })
+
+describe('search link', () => {
+  it("opens the site's search in a new tab, from the bottom of the Home sidebar", async () => {
+    mockBackend({ replies })
+    renderApp('/home')
+    await openSidebar()
+
+    const link = screen.getByRole('link', { name: /Search/ })
+    expect(link).toHaveAttribute('href', 'https://kyberia.sk/id/25')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link.closest('.side-panel-footer')).not.toBeNull()
+  })
+
+  it('is left out of the sidebar of a node', async () => {
+    mockBackend({
+      nodes: { '500': nodeResponse({ node_id: '500', node_name: 'Some forum' }) },
+    })
+    renderApp('/id/500')
+    await screen.findByRole('heading', { name: 'Some forum' })
+    await openSidebar()
+
+    expect(screen.getByText('book')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Search/ })).not.toBeInTheDocument()
+  })
+})
