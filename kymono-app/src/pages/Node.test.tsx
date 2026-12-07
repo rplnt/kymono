@@ -126,6 +126,72 @@ describe('Node page', () => {
     })
   })
 
+  it('brings back an unsent reply after a reload, only under its own node', async () => {
+    mockBackend({
+      nodes: { '500': forum(), '600': nodeResponse({ node_id: '600', node_name: 'Other' }) },
+    })
+    const first = renderApp('/id/500')
+    await screen.findByText('first thread')
+    await userEvent.type(screen.getByPlaceholderText('Title'), 'my title')
+    await userEvent.type(screen.getByPlaceholderText('Content'), 'unsent reply')
+    first.unmount()
+
+    renderApp('/id/600')
+    expect(await screen.findByPlaceholderText('Content')).toHaveValue('')
+
+    navigateTo('/id/500')
+    await screen.findByText('first thread')
+    expect(screen.getByPlaceholderText('Title')).toHaveValue('my title')
+    expect(screen.getByPlaceholderText('Content')).toHaveValue('unsent reply')
+  })
+
+  it('does not bring back an unsent reply older than 15 minutes', async () => {
+    mockBackend({ nodes: { '500': forum() } })
+    const first = renderApp('/id/500')
+    await screen.findByText('first thread')
+    await userEvent.type(screen.getByPlaceholderText('Content'), 'unsent reply')
+    first.unmount()
+
+    const later = Date.now() + 15 * 60 * 1000
+    const now = jest.spyOn(Date, 'now').mockReturnValue(later)
+    renderApp('/id/500')
+    await screen.findByText('first thread')
+
+    expect(screen.getByPlaceholderText('Content')).toHaveValue('')
+    expect(localStorage.getItem('kymono.replyDrafts')).toBeNull()
+    now.mockRestore()
+  })
+
+  it('forgets the draft once the reply is sent', async () => {
+    const backend = mockBackend({ nodes: { '500': forum() } })
+    const first = renderApp('/id/500')
+    await screen.findByText('first thread')
+    await userEvent.type(screen.getByPlaceholderText('Content'), 'my reply')
+    expect(localStorage.getItem('kymono.replyDrafts')).toContain('my reply')
+
+    await userEvent.click(screen.getByText('Add'))
+    await waitFor(() => expect(backend.gets('/id/500/9300812')).toHaveLength(2))
+    expect(localStorage.getItem('kymono.replyDrafts')).toBeNull()
+    first.unmount()
+
+    renderApp('/id/500')
+    await screen.findByText('first thread')
+    expect(screen.getByPlaceholderText('Content')).toHaveValue('')
+  })
+
+  it('keeps the draft when sending the reply fails', async () => {
+    const backend = mockBackend({ nodes: { '500': forum() } })
+    renderApp('/id/500')
+    await screen.findByText('first thread')
+    backend.on('/id/500', () => Promise.reject<MockResponse>(new Error('offline')))
+
+    await userEvent.type(screen.getByPlaceholderText('Content'), 'my reply')
+    await userEvent.click(screen.getByText('Add'))
+
+    expect(await screen.findByText('offline')).toBeInTheDocument()
+    expect(localStorage.getItem('kymono.replyDrafts')).toContain('my reply')
+  })
+
   it('shows the read-only notice instead of the reply form without write permission', async () => {
     mockBackend({ nodes: { '500': nodeResponse({}, [], { canWrite: false }) } })
     renderApp('/id/500')
