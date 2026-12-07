@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { Fragment, useEffect, useRef, useState, useCallback } from 'react'
+import type { ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useCurrentNode, useUser } from '@/contexts'
 import { config } from '@/config'
@@ -39,6 +40,27 @@ function getAncestorIndent(index: number): number {
 // The same rule the site applies to its own configure form
 const canConfigure = (node: NodeData, userId: string | null) =>
   node.creatorId === userId || node.permission === 'master' || node.permission === 'op'
+
+/** A view of a node that exists only on the site: opens there, in a new tab. */
+function SiteLink({
+  nodeId,
+  template,
+  children,
+}: {
+  nodeId: string
+  template: string
+  children: ReactNode
+}) {
+  return (
+    <a
+      href={`${config.externalBase}/id/${nodeId}/${template}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {children}
+    </a>
+  )
+}
 
 export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
   const { currentNode, anticsrf } = useCurrentNode()
@@ -234,6 +256,37 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
                 >
                   configure
                 </NavLink>
+              )}
+
+              {/* The node's lists: not built here yet, so they open on the site */}
+              <div className="sidebar-links sidebar-node-links">
+                {config.nodeLists
+                  .filter((row) => !row.needsChildren || currentNode.childrenCount > 0)
+                  .map((row) => (
+                    <div key={row.links[0].template} className="sidebar-links-row">
+                      {row.links.map(({ label, template }, i) => (
+                        <Fragment key={template}>
+                          {i > 0 && <span className="sidebar-links-sep">|</span>}
+                          <SiteLink nodeId={currentNode.id} template={template}>
+                            {label}
+                          </SiteLink>
+                        </Fragment>
+                      ))}
+                    </div>
+                  ))}
+              </div>
+
+              {/* And a user's own */}
+              {currentNode.isUser && (
+                <div className="sidebar-links sidebar-user-links">
+                  {config.userLists.map(({ label, template }) => (
+                    <div key={template} className="sidebar-links-row">
+                      <SiteLink nodeId={currentNode.id} template={template}>
+                        {label}
+                      </SiteLink>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           )}

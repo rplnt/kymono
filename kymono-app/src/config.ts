@@ -24,6 +24,39 @@ export const config = {
     lastK: '9301400',
     configure: '9352953',
   },
+  /**
+   * The site's own views of a node, in the rows its sidebar shows them in. A row marked
+   * `needsChildren` lists the node's children, so it is left out when there are none.
+   */
+  nodeLists: [
+    {
+      links: [
+        { label: 'stats', template: '1961037' },
+        { label: 'by_visit', template: '748131' },
+        { label: 'by_K', template: '1908499' },
+      ],
+    },
+    {
+      needsChildren: true,
+      links: [
+        { label: 'K', template: '15' },
+        { label: 'my_K', template: '1730933' },
+        { label: 'given_K', template: '1760498' },
+      ],
+    },
+    { links: [{ label: 'commanders', template: '2224463' }] },
+    { links: [{ label: 'polls', template: '1549314' }] },
+  ] as { needsChildren?: boolean; links: { label: string; template: string }[] }[],
+  /** The site's own views of what a user did, as its sidebar lists them for a user node. */
+  userLists: [
+    { label: 'movement', template: '1911535' },
+    { label: 'forums', template: '1761254' },
+    { label: 'submissions', template: '1573668' },
+    { label: 'articles', template: '1773535' },
+    { label: 'blogs', template: '1757556' },
+    { label: 'datas', template: '1757626' },
+    { label: 'K', template: '1752584' },
+  ],
   /** Parent of nodes that were thrown away. */
   binNodeId: '123456',
   mpnBlacklist: new Set([

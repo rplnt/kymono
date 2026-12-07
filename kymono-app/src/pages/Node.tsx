@@ -2,7 +2,14 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import type { NodeData, NodeComment } from '@/types'
 import { useCurrentNode, useConfigValue } from '@/contexts'
-import { fetchNodeData, scrollToElement, recordVisit, toggleStar, isStarred } from '@/utils'
+import {
+  fetchNodeData,
+  scrollToElement,
+  recordVisit,
+  toggleStar,
+  isStarred,
+  addFriend,
+} from '@/utils'
 import { useTitle } from '@/utils/useTitle'
 import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
 import { layoutThread } from '@/utils/thread'
@@ -14,8 +21,10 @@ import { Comment } from '@/components/Comment'
 import { getCommentIndent } from '@/components/commentIndent'
 import { NodeHeader } from '@/components/NodeHeader'
 import { ReplyForm } from '@/components/ReplyForm'
+import { WallPost } from '@/components/WallPost'
 
 const NOTHING_COLLAPSED = new Map<string, CollapseState>()
+const NO_COMMENTS: NodeComment[] = []
 
 // Templates whose children are listed by name instead of shown as a thread
 const isListTemplate = (templateId: string) => templateId === '2' || templateId === '14'
@@ -107,14 +116,30 @@ export function Node() {
     loadData()
   }, [loadData])
 
-  // The topic starts hidden for some templates and by setting, until the reader toggles it
+  // A user's node is their profile, and its direct children are their wall
+  const isUser = node?.isUser ?? false
+
+  // The topic starts hidden for some templates and by setting, until the reader toggles it.
+  // A profile is what one comes to a user for, so it starts open.
   const templateId = node?.templateId
   const contentCollapsed =
-    topicCollapsed ?? (templateId === '21' || (hideTopic && templateId !== '4'))
+    topicCollapsed ?? (!isUser && (templateId === '21' || (hideTopic && templateId !== '4')))
+
+  // A wall shows only the posts themselves, not the replies to them, and all of them at
+  // once: the form comes after the last one, so there is no end of the page to load from.
+  const wallPosts = useMemo(
+    () => (node?.isUser ? comments.filter((c) => c.parentId === node.id) : NO_COMMENTS),
+    [comments, node]
+  )
 
   const thread = useMemo(
-    () => layoutThread(comments, collapsedComments, progressiveComments ? visibleBatches : null),
-    [comments, collapsedComments, progressiveComments, visibleBatches]
+    () =>
+      layoutThread(
+        isUser ? NO_COMMENTS : comments,
+        collapsedComments,
+        progressiveComments ? visibleBatches : null
+      ),
+    [comments, isUser, collapsedComments, progressiveComments, visibleBatches]
   )
 
   const showNextBatch = useCallback(
@@ -169,7 +194,8 @@ export function Node() {
     )
   }
 
-  const isList = isListTemplate(node.templateId)
+  const isList = !isUser && isListTemplate(node.templateId)
+  const readOnly = <p className="node-readonly">prava nie sa</p>
 
   return (
     <div className="node-view">
@@ -183,46 +209,70 @@ export function Node() {
         onScrollToComments={scrollToComments}
       />
 
-      {!isList && !node.canWrite && <p className="node-readonly">prava nie sa</p>}
-
-      {!isList && node.canWrite && (
-        <ReplyForm
-          key={`reply-${node.id}`}
-          nodeId={node.id}
-          anticsrf={anticsrf}
-          onSubmitted={reloadAfterReply}
-        />
-      )}
-
-      <div className="node-comments">
-        {isList
-          ? comments.length > 0 && <ChildList items={comments} />
-          : thread.rows.map(({ comment, level, prevId, nextId, hiddenCount }) => (
-              <div key={comment.id}>
-                <Comment
-                  comment={comment}
-                  level={level}
-                  collapsed={collapsedComments.get(comment.id)}
-                  onToggleCollapse={toggleCommentCollapsed}
-                  prevId={prevId}
-                  nextId={nextId}
-                />
-                {hiddenCount > 0 && (
-                  <div
-                    className="hidden-subtree-indicator"
-                    style={{ marginLeft: `${getCommentIndent(level + 1)}px` }}
-                  >
-                    {hiddenCount} {hiddenCount === 1 ? 'child' : 'children'} hidden
-                  </div>
-                )}
-              </div>
+      {isUser ? (
+        <>
+          <div className="node-comments user-wall">
+            {wallPosts.map((post) => (
+              <WallPost key={post.id} post={post} />
             ))}
-        {!isList && thread.remainingBatches > 0 && (
-          <button className="btn btn-show-more" onClick={showNextBatch}>
-            display next {thread.nextBatchSize} ({thread.remainingBatches} remaining)
-          </button>
-        )}
-      </div>
+          </div>
+          {node.canWrite ? (
+            <ReplyForm
+              key={`reply-${node.id}`}
+              nodeId={node.id}
+              anticsrf={anticsrf}
+              onSubmitted={reloadAfterReply}
+              submitLabel="Add Friend"
+              submit={addFriend}
+            />
+          ) : (
+            readOnly
+          )}
+        </>
+      ) : (
+        <>
+          {!isList && !node.canWrite && readOnly}
+
+          {!isList && node.canWrite && (
+            <ReplyForm
+              key={`reply-${node.id}`}
+              nodeId={node.id}
+              anticsrf={anticsrf}
+              onSubmitted={reloadAfterReply}
+            />
+          )}
+
+          <div className="node-comments">
+            {isList
+              ? comments.length > 0 && <ChildList items={comments} />
+              : thread.rows.map(({ comment, level, prevId, nextId, hiddenCount }) => (
+                  <div key={comment.id}>
+                    <Comment
+                      comment={comment}
+                      level={level}
+                      collapsed={collapsedComments.get(comment.id)}
+                      onToggleCollapse={toggleCommentCollapsed}
+                      prevId={prevId}
+                      nextId={nextId}
+                    />
+                    {hiddenCount > 0 && (
+                      <div
+                        className="hidden-subtree-indicator"
+                        style={{ marginLeft: `${getCommentIndent(level + 1)}px` }}
+                      >
+                        {hiddenCount} {hiddenCount === 1 ? 'child' : 'children'} hidden
+                      </div>
+                    )}
+                  </div>
+                ))}
+            {!isList && thread.remainingBatches > 0 && (
+              <button className="btn btn-show-more" onClick={showNextBatch}>
+                display next {thread.nextBatchSize} ({thread.remainingBatches} remaining)
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   )
 }

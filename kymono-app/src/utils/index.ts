@@ -21,6 +21,7 @@ export {
   fetchMailData,
   sendMail,
   submitComment,
+  addFriend,
   giveKarma,
   toggleBookmark,
   getUserIdFromDom,

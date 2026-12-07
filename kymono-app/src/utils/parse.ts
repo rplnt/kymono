@@ -273,6 +273,12 @@ export function parseBookmarksJson(categories: RawBookmarkCategory[]): BookmarkC
   return result
 }
 
+/** The same test the site's own sidebar uses to tell a user from other nodes. */
+function isUserNode(raw: RawNode): boolean {
+  const link = raw.external_link
+  return link === 'db://user' || link === 'session://user' || raw.template_id === '7'
+}
+
 export function parseNodeJson(
   raw: RawNode,
   canWrite: boolean,
@@ -307,6 +313,7 @@ export function parseNodeJson(
     givenK: raw.given_k === 'yes',
     bookmarked: raw.node_bookmark === 'yes',
     permission: typeof raw.node_permission === 'string' ? raw.node_permission : '',
+    isUser: isUserNode(raw),
   }
 }
 

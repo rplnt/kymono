@@ -1094,6 +1094,33 @@ a {
   opacity: 0.5;
 }
 
+/* Links to the site's own views of the node, one row per group */
+.sidebar-links {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+  font-size: var(--font-size-sm);
+}
+
+.sidebar-links a {
+  border-bottom: 1px solid transparent;
+  color: var(--color-text-primary);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.sidebar-links a:hover {
+  color: var(--color-phosphor-bright);
+  border-bottom-color: var(--color-phosphor-dim);
+}
+
+.sidebar-links-sep {
+  color: var(--color-text-muted);
+  padding: 0 var(--space-1);
+}
+
 .side-panel-node .node-ancestors-label {
   margin-bottom: var(--space-2);
 }
@@ -2180,6 +2207,25 @@ a {
   background: var(--color-bg-surface);
   border-left: 2px solid var(--color-phosphor-dim);
   margin-bottom: var(--space-2);
+}
+
+/* A user's wall: posts stand alone, there is nothing to collapse */
+.wall-post .comment-header {
+  cursor: default;
+}
+
+.wall-post-replies {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.wall-post-replies:hover {
+  color: var(--color-text-primary);
+}
+
+.user-wall {
+  margin-bottom: var(--space-4);
 }
 
 .comment-changed {

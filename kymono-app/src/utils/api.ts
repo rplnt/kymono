@@ -365,22 +365,54 @@ export async function fetchNodeConfiguration(nodeId: string): Promise<NodeConfig
 // Writes
 // ---------------------------------------------------------------------------
 
+/** Adds a child node; `kind` is what tells the server a submission from a friend node. */
+async function addChildNode(
+  parentNodeId: string,
+  title: string,
+  content: string,
+  anticsrf: string,
+  kind: Record<string, string>
+): Promise<Response> {
+  return postForm(`${config.apiBase}/id/${parentNodeId}`, {
+    node_name: title,
+    node_content: content,
+    ...kind,
+    node_parent: parentNodeId,
+    event: 'add',
+    anticsrf,
+  })
+}
+
 export async function submitComment(
   parentNodeId: string,
   title: string,
   content: string,
   anticsrf: string
 ): Promise<void> {
-  const response = await postForm(`${config.apiBase}/id/${parentNodeId}`, {
-    node_name: title,
-    node_content: content,
+  const response = await addChildNode(parentNodeId, title, content, anticsrf, {
     template_id: '4',
-    node_parent: parentNodeId,
-    event: 'add',
-    anticsrf,
   })
   if (!isRedirect(response) && !response.ok) {
     throw new Error(`Failed to submit comment: ${response.status}`)
+  }
+}
+
+/**
+ * Adds the signed-in user as a friend of `userNodeId`. The friend link is a node under
+ * the user's own node, and its content is what shows on their wall.
+ */
+export async function addFriend(
+  userNodeId: string,
+  title: string,
+  content: string,
+  anticsrf: string
+): Promise<void> {
+  const response = await addChildNode(userNodeId, title, content, anticsrf, {
+    template_id: '8',
+    external_link: 'session://friend',
+  })
+  if (!isRedirect(response) && !response.ok) {
+    throw new Error(`Failed to add friend: ${response.status}`)
   }
 }
 

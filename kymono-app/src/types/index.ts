@@ -130,6 +130,8 @@ export interface NodeData {
   bookmarked: boolean
   /** The reader's role in the node ('master', 'op', ...), empty when they have none */
   permission: string
+  /** The node is a user: it shows as a profile, its children are the user's wall */
+  isUser: boolean
 }
 
 /** A node as its configuration form needs it (see parseConfigureJson) */

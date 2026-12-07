@@ -6,9 +6,19 @@ interface ReplyFormProps {
   nodeId: string
   anticsrf: string | undefined
   onSubmitted: () => void
+  /** Text of the submit button */
+  submitLabel?: string
+  /** The write that creates the child node; an ordinary submission unless told otherwise */
+  submit?: (nodeId: string, title: string, content: string, anticsrf: string) => Promise<void>
 }
 
-export function ReplyForm({ nodeId, anticsrf, onSubmitted }: ReplyFormProps) {
+export function ReplyForm({
+  nodeId,
+  anticsrf,
+  onSubmitted,
+  submitLabel = 'Add',
+  submit = submitComment,
+}: ReplyFormProps) {
   const [replyTitle, setReplyTitle] = useState('')
   const [replyContent, setReplyContent] = useState('')
   const [replyError, setReplyError] = useState<string | null>(null)
@@ -27,7 +37,7 @@ export function ReplyForm({ nodeId, anticsrf, onSubmitted }: ReplyFormProps) {
     setSubmitting(true)
     setReplyError(null)
     try {
-      await submitComment(nodeId, replyTitle, replyContent, anticsrf)
+      await submit(nodeId, replyTitle, replyContent, anticsrf)
       setReplyTitle('')
       setReplyContent('')
       await onSubmitted()
@@ -62,7 +72,7 @@ export function ReplyForm({ nodeId, anticsrf, onSubmitted }: ReplyFormProps) {
           disabled={submitting || !replyContent.trim()}
           onClick={handleSubmit}
         >
-          {submitting ? 'Submitting...' : 'Add'}
+          {submitting ? 'Submitting...' : submitLabel}
         </button>
       </ContentEditor>
     </div>
