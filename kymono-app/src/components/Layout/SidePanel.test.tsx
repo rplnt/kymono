@@ -83,6 +83,18 @@ describe('side panel', () => {
     expect(screen.getByText(/show older \(1\)/)).toBeInTheDocument()
   })
 
+  it('lists no reply as new when all of them were shown before', async () => {
+    // the mark left by the previous opening: the newest reply's own timestamp
+    localStorage.setItem(SIDEBAR_LOADED_KEY, '2026-03-08 12:00:00')
+    mockBackend({ replies })
+    renderApp('/home')
+
+    await openSidebar()
+
+    expect(await screen.findByText(/show older \(3\)/)).toBeInTheDocument()
+    expect(screen.queryByText('newest reply')).not.toBeInTheDocument()
+  })
+
   it('shows replies and people on every page that is not a node', async () => {
     mockBackend({ replies, people: [rawPerson({ login: 'buddy', friend: true })] })
     renderApp('/starred')
