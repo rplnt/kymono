@@ -316,6 +316,8 @@ export function Node() {
       {isUser ? (
         <>
           <div className="node-comments user-wall">
+            {/* Nothing else stands between the profile and what others wrote under it */}
+            <hr className="user-wall-divider" />
             {wallPosts.map((post) => (
               <WallPost key={post.id} post={post} />
             ))}

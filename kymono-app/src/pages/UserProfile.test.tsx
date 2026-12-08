@@ -79,6 +79,26 @@ describe('User profile', () => {
     expect(screen.getAllByRole('link', { name: /repl/ })).toHaveLength(1)
   })
 
+  it('sets the wall apart from the profile text with a divider', async () => {
+    mockBackend({ nodes: { '3000': profile() } })
+    renderApp('/id/3000')
+    await screen.findByText('first post')
+
+    const divider = screen.getByRole('separator')
+    expect(isBefore(screen.getByText('about alice'), divider)).toBe(true)
+    expect(isBefore(divider, screen.getByText('first post'))).toBe(true)
+  })
+
+  it('has no such divider on a node that is not a user', async () => {
+    mockBackend({
+      nodes: { '500': nodeResponse({ node_id: '500', node_name: 'Some forum' }, WALL) },
+    })
+    renderApp('/id/500')
+    await screen.findByText('first post')
+
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument()
+  })
+
   it('has no thread controls on wall posts', async () => {
     mockBackend({ nodes: { '3000': profile() } })
     renderApp('/id/3000')

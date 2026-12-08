@@ -401,6 +401,17 @@ describe('search link', () => {
     expect(link.closest('.side-panel-footer')).not.toBeNull()
   })
 
+  it('carries the same kind of icon as the settings link', async () => {
+    mockBackend({ replies })
+    renderApp('/home')
+    await openSidebar()
+
+    for (const name of [/Search/, /Settings/]) {
+      const icon = screen.getByRole('link', { name }).querySelector('svg')
+      expect(icon).toHaveClass('side-panel-link-icon')
+    }
+  })
+
   it('is left out of the sidebar of a node', async () => {
     mockBackend({
       nodes: { '500': nodeResponse({ node_id: '500', node_name: 'Some forum' }) },

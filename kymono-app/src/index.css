@@ -999,12 +999,20 @@ a {
 }
 
 .side-panel-link {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   color: var(--color-text-secondary);
   text-decoration: none;
   font-size: var(--font-size-sm);
   transition: all var(--transition-fast);
+}
+
+.side-panel-link-icon {
+  flex: none;
+  width: 1.3em;
+  height: 1.3em;
 }
 
 .side-panel-link:hover {
@@ -2265,6 +2273,13 @@ a {
   margin-bottom: var(--space-4);
 }
 
+/* Where the profile ends and the wall begins */
+.user-wall-divider {
+  margin: 0 0 var(--space-4);
+  border: none;
+  border-top: 1px solid var(--color-phosphor-dim);
+}
+
 .comment-changed {
   color: var(--color-error);
 }
@@ -2780,7 +2795,8 @@ a {
   align-self: center;
   flex-shrink: 0;
   padding: 0 var(--space-3) 0 var(--space-5);
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-xl);
+  line-height: 1;
   color: var(--color-text-muted);
   text-decoration: none;
   opacity: 0.65;
