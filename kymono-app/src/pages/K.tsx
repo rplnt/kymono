@@ -63,8 +63,8 @@ const KItemCard = memo(function KItemCard({
   )
 
   return (
-    <div id={`k-item-${item.id}`} className="comment">
-      <div className="comment-header" onClick={() => setCollapsed((prev) => !prev)}>
+    <div id={`k-item-${item.id}`} className={`comment${collapsed ? ' collapsed' : ''}`}>
+      <div className="comment-header collapsible" onClick={() => setCollapsed((prev) => !prev)}>
         <UserAvatar userId={item.creatorId} imageUrl={item.creatorImageUrl} />
         <div className="comment-meta">
           <div className="comment-meta-line">

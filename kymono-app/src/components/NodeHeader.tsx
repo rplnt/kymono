@@ -105,7 +105,7 @@ export function NodeHeader({
       </div>
       {node.templateId === '4' ? (
         /* Submission: render like a comment */
-        <div className="comment node-as-comment">
+        <div className={`comment node-as-comment${contentCollapsed ? ' collapsed' : ''}`}>
           <div className="comment-header" onClick={onToggleContentCollapsed}>
             <UserAvatar userId={node.creatorId} imageUrl={node.creatorImageUrl} />
             <div className="comment-meta">

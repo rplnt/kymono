@@ -85,7 +85,7 @@ export const Comment = memo(function Comment({
   const top = (
     <>
       <div
-        className="comment-header"
+        className="comment-header collapsible"
         onClick={() => onToggleCollapse(comment.id, comment.childrenCount > 0)}
       >
         <UserAvatar userId={comment.creatorId} imageUrl={comment.creatorImageUrl} />
@@ -132,7 +132,7 @@ export const Comment = memo(function Comment({
   return (
     <div
       id={`comment-${comment.id}`}
-      className={`comment${comment.isOrphan ? ' comment-orphan' : ''}`}
+      className={`comment${comment.isOrphan ? ' comment-orphan' : ''}${collapsed ? ' collapsed' : ''}`}
       style={{ marginLeft: `${getCommentIndent(level)}px` }}
     >
       {threadLevel > 0 ? (
