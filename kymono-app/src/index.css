@@ -1728,7 +1728,8 @@ a {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  overflow: hidden;
+  /* Only sideways: the users offered under the content reach below the form */
+  overflow-x: clip;
 }
 
 .reply-title {
@@ -2755,12 +2756,18 @@ a {
   flex: 1;
 }
 
-.new-conv-results {
+.new-conv-search .user-suggestion-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+/* Users offered for what is typed into a field */
+.user-suggestions {
   display: flex;
   flex-direction: column;
 }
 
-.new-conv-result {
+.user-suggestion {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -2769,17 +2776,56 @@ a {
   border-bottom: 1px solid var(--color-bg-surface);
 }
 
-.new-conv-result:hover {
+.user-suggestion:hover {
   background: var(--color-bg-surface);
 }
 
-.new-conv-result-active {
+.user-suggestion-active,
+.user-suggestion-active:hover {
   background: var(--color-phosphor-glow);
 }
 
-.new-conv-result-label {
+.user-suggestion-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.user-suggestion-label {
   color: var(--color-text-primary);
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A field with the users offered right under it, over whatever follows */
+.user-suggestions-anchor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.user-suggestions-floating {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  width: 100%;
+  max-width: 320px;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.user-suggestions-floating .user-suggestion {
+  padding: var(--space-1) var(--space-2);
+}
+
+.user-suggestions-floating .user-suggestion:last-child {
+  border-bottom: none;
 }
 
 .new-conv-empty {

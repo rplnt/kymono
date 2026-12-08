@@ -2,6 +2,7 @@ import { useState, useRef } from 'react'
 import { submitComment } from '@/utils'
 import { clearReplyDraft, loadReplyDraft, saveReplyDraft } from '@/utils/replyDrafts'
 import { ContentEditor } from '@/components/ContentEditor'
+import type { SuggestedUser } from '@/utils/userSuggestions'
 
 interface ReplyFormProps {
   nodeId: string
@@ -11,6 +12,8 @@ interface ReplyFormProps {
   submitLabel?: string
   /** The write that creates the child node; an ordinary submission unless told otherwise */
   submit?: (nodeId: string, title: string, content: string, anticsrf: string) => Promise<void>
+  /** Given where users can be tagged in the content: who to offer first as @@name is typed */
+  taggable?: readonly SuggestedUser[]
 }
 
 export function ReplyForm({
@@ -19,6 +22,7 @@ export function ReplyForm({
   onSubmitted,
   submitLabel = 'Add',
   submit = submitComment,
+  taggable,
 }: ReplyFormProps) {
   // An unsent reply written here earlier (lost to a reload, say) is picked up again
   const [draft] = useState(() => loadReplyDraft(nodeId))
@@ -79,6 +83,7 @@ export function ReplyForm({
         value={replyContent}
         onChange={changeContent}
         disabled={submitting}
+        taggable={taggable}
         notice={replyError && <p className="reply-error">{replyError}</p>}
       >
         <button

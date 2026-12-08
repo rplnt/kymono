@@ -16,6 +16,7 @@ import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
 import { layoutThread } from '@/utils/thread'
 import { useHistoryState } from '@/utils/useHistoryState'
 import { indexForNarrowing, narrowMatches, toFilterQuery } from '@/utils/nodeFilter'
+import { nodeAuthors } from '@/utils/userSuggestions'
 import type { CollapseState } from '@/utils/thread'
 import { CONFIG_PATHS } from '@/config'
 import { ChildList } from '@/components/ChildList'
@@ -182,6 +183,9 @@ export function Node() {
     [comments, node]
   )
 
+  // Who is offered first where a user is typed as @@name: in a reply, in the filter
+  const authors = useMemo(() => nodeAuthors(node, comments), [node, comments])
+
   const thread = useMemo(
     () =>
       layoutThread(
@@ -345,6 +349,7 @@ export function Node() {
               nodeId={node.id}
               anticsrf={anticsrf}
               onSubmitted={reloadAfterReply}
+              taggable={authors}
             />
           )}
 
@@ -402,6 +407,7 @@ export function Node() {
         <NodeFilterModal
           nodeName={node.name}
           initial={filterInput}
+          authors={authors}
           onSubmit={applyFilter}
           onClose={() => setFilterOpenFor(null)}
         />

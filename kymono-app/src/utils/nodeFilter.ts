@@ -1,5 +1,6 @@
 import type { NodeComment } from '@/types'
 import { foldText } from './highlight'
+import { USER_TAG as TAG } from './userSuggestions'
 
 /** What a node's children can be filtered by: one thing per request, as the server takes it */
 export type FilterQuery = { kind: 'text'; value: string } | { kind: 'user'; value: string }
@@ -14,8 +15,6 @@ export type FilterInput =
   | { kind: 'empty' }
   | { kind: 'unfinished' }
   | { kind: 'both' }
-
-const TAG = '@@'
 
 export function parseFilterInput(input: string): FilterInput {
   const typed = input.trim()

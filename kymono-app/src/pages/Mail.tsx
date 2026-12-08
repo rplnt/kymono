@@ -14,7 +14,9 @@ import {
 import { parseServerDate } from '@/utils/date'
 import { getImageUrl } from '@/utils/parse'
 import { useTitle } from '@/utils/useTitle'
+import { suggestUsers } from '@/utils/userSuggestions'
 import { NodeLink } from '@/components/NodeLink'
+import { UserSuggestions } from '@/components/UserSuggestions'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import { config, CONFIG_PATHS } from '@/config'
 
@@ -143,6 +145,9 @@ function ReplyForm({
   )
 }
 
+// How many people the search for someone to write to offers at once
+const MAX_RECIPIENTS = 15
+
 function NewConversationSearch({
   conversations,
   onSelect,
@@ -179,42 +184,22 @@ function NewConversationSearch({
   }, [])
 
   const suggestions = useMemo(() => {
-    const q = query.trim().toLowerCase()
+    const q = query.trim()
     if (!q) return []
 
-    const results: { userId: string; label: string; source: 'people' | 'contact' }[] = []
-    const seen = new Set<string>()
-
-    // Search people (by login)
-    for (const p of people) {
-      if (p.login.toLowerCase().includes(q)) {
-        if (!seen.has(p.userId)) {
-          seen.add(p.userId)
-          results.push({ userId: p.userId, label: p.login, source: 'people' })
-        }
-      }
-    }
-
-    // Search existing mail contacts (by name)
-    for (const conv of conversations) {
-      if (conv.otherUserName.toLowerCase().includes(q)) {
-        if (!seen.has(conv.otherUserId)) {
-          seen.add(conv.otherUserId)
-          results.push({
-            userId: conv.otherUserId,
-            label: conv.otherUserName,
-            source: 'contact',
-          })
-        }
-      }
-    }
+    // People online by login, then the people written with before by name
+    const contacts = conversations.map((conv) => ({
+      userId: conv.otherUserId,
+      login: conv.otherUserName,
+    }))
+    const results = suggestUsers(q, [people, contacts], MAX_RECIPIENTS)
 
     // If query is numeric, offer direct ID
-    if (/^\d+$/.test(q) && !seen.has(q)) {
-      results.push({ userId: q, label: `user #${q}`, source: 'contact' })
+    if (/^\d+$/.test(q) && !results.some((r) => r.userId === q)) {
+      results.push({ userId: q, login: `user #${q}` })
     }
 
-    return results.slice(0, 15)
+    return results.slice(0, MAX_RECIPIENTS)
   }, [query, people, conversations])
 
   return (
@@ -237,20 +222,7 @@ function NewConversationSearch({
           placeholder={loadingPeople ? 'Loading people...' : 'Search by login or name...'}
         />
       </div>
-      {suggestions.length > 0 && (
-        <div className="new-conv-results">
-          {suggestions.map((s, i) => (
-            <div
-              key={s.userId}
-              className={`new-conv-result${i === 0 ? ' new-conv-result-active' : ''}`}
-              onClick={() => onSelect(s.userId)}
-            >
-              <img src={getImageUrl(s.userId)} alt="" className="mail-avatar avatar-img" />
-              <span className="new-conv-result-label">{s.label}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      <UserSuggestions users={suggestions} active={0} onPick={(user) => onSelect(user.userId)} />
       {query.trim() && suggestions.length === 0 && !loadingPeople && (
         <div className="new-conv-empty">No matches</div>
       )}
