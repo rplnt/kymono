@@ -2981,15 +2981,112 @@ a {
   margin-left: 0;
 }
 
-/* Higher up than the other modals: the keyboard takes the lower half of a phone */
+/* Asks what to filter by: a bar right under the menu, as wide as a phone allows, so that
+   the keyboard and the users offered both have room below it */
 .filter-modal-backdrop {
   align-items: flex-start;
-  padding-top: 15vh;
+  padding: calc(var(--menu-height) + var(--space-3)) var(--content-padding) 0;
 }
 
-.insert-modal-title b {
-  color: var(--color-text-primary);
-  font-weight: 600;
+.filter-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 440px;
+  padding: var(--space-3);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-phosphor-dim);
+}
+
+.filter-modal-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.filter-modal-node {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+/* Small as the text is, a finger has more to hit */
+.filter-modal-cancel {
+  margin: calc(-1 * var(--space-2));
+  padding: var(--space-2);
+}
+
+/* The field and its button are one piece. Their text takes its size from here, and is
+   not smaller: a phone zooms into a field with smaller text. */
+.filter-modal-row {
+  display: flex;
+  font-size: var(--font-size-base);
+}
+
+.filter-modal-input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg);
+  border: 1px solid var(--color-phosphor-dim);
+  border-right: none;
+  border-radius: 0;
+  font-family: inherit;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.filter-modal-input:focus {
+  outline: none;
+}
+
+.filter-modal-submit {
+  flex: none;
+  padding: 0 var(--space-4);
+  background: var(--color-phosphor-glow);
+  border: 1px solid var(--color-phosphor-dim);
+  color: var(--color-phosphor-bright);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.filter-modal-submit:hover:not(:disabled) {
+  border-color: var(--color-phosphor);
+  background: var(--color-phosphor-dim);
+  color: var(--color-bg);
+}
+
+.filter-modal-submit:focus-visible {
+  outline: 1px solid var(--color-phosphor-bright);
+  outline-offset: 1px;
+}
+
+.filter-modal-submit:disabled {
+  background: none;
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+/* The users offered hang from the field, inside the bar: it grows to hold them */
+.filter-modal .user-suggestions {
+  margin-top: calc(-1 * var(--space-2));
+  background: var(--color-bg);
+  border: 1px solid var(--color-phosphor-dim);
+  border-top: none;
+  font-size: var(--font-size-sm);
+}
+
+.filter-modal .user-suggestion {
+  padding: var(--space-1) var(--space-3);
+}
+
+.filter-modal .user-suggestion:last-child {
+  border-bottom: none;
 }
 
 .filter-modal-hint {
@@ -3040,6 +3137,16 @@ a {
   border-bottom-color: var(--color-phosphor);
 }
 
+/* The order the matches are in: a tap moves on to the next one */
+.filter-sort {
+  white-space: nowrap;
+}
+
+.filter-sort:hover .filter-term {
+  color: var(--color-phosphor);
+  border-bottom-color: var(--color-phosphor);
+}
+
 .filter-clear {
   margin-left: auto;
 }
@@ -3048,6 +3155,29 @@ a {
 .filter-status .filter-narrow {
   flex: 1 0 100%;
   margin-bottom: 0;
+}
+
+/* The matches have nothing to do with each other: a line keeps them apart */
+.filter-matches > .comment + .comment {
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--color-text-muted);
+}
+
+/* A comment shown out of its thread: a bar for each level it is below the top, beside the
+   border every comment has. Borders, as that one is, so that they are drawn like it. */
+.comment-depth {
+  display: flex;
+}
+
+.comment-depth-bar {
+  flex: none;
+  margin-right: 3px;
+  border-left: 2px solid var(--color-phosphor-dim);
+}
+
+.comment-depth-main {
+  flex: 1;
+  min-width: 0;
 }
 
 .filter-empty {

@@ -81,6 +81,7 @@ export interface RawNode {
   given_k?: string
   node_bookmark?: string
   last_visit?: string
+  node_vector?: string
   [key: string]: unknown
 }
 
@@ -314,6 +315,7 @@ export function parseNodeJson(
     bookmarked: raw.node_bookmark === 'yes',
     permission: typeof raw.node_permission === 'string' ? raw.node_permission : '',
     isUser: isUserNode(raw),
+    depth: raw.node_vector?.length ?? 0,
   }
 }
 

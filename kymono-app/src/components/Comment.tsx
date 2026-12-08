@@ -48,6 +48,11 @@ export interface CommentProps {
   nextId: string | null
   /** Texts to mark wherever the title or the content has them; must be stable between renders */
   highlight?: readonly string[]
+  /**
+   * The level in the thread of a comment shown out of it, where an indent would say it
+   * answers the comment above: shown as bars, one a level
+   */
+  threadLevel?: number
 }
 
 export const Comment = memo(function Comment({
@@ -58,6 +63,7 @@ export const Comment = memo(function Comment({
   prevId,
   nextId,
   highlight,
+  threadLevel = 0,
 }: CommentProps) {
   const { userId } = useUser()
   const { isFriend } = useFriends()
@@ -76,12 +82,8 @@ export const Comment = memo(function Comment({
     </span>
   )
 
-  return (
-    <div
-      id={`comment-${comment.id}`}
-      className={`comment${comment.isOrphan ? ' comment-orphan' : ''}`}
-      style={{ marginLeft: `${getCommentIndent(level)}px` }}
-    >
+  const top = (
+    <>
       <div
         className="comment-header"
         onClick={() => onToggleCollapse(comment.id, comment.childrenCount > 0)}
@@ -123,6 +125,25 @@ export const Comment = memo(function Comment({
         <div className="comment-body">
           <CommentContent html={comment.content} highlight={highlight} />
         </div>
+      )}
+    </>
+  )
+
+  return (
+    <div
+      id={`comment-${comment.id}`}
+      className={`comment${comment.isOrphan ? ' comment-orphan' : ''}`}
+      style={{ marginLeft: `${getCommentIndent(level)}px` }}
+    >
+      {threadLevel > 0 ? (
+        <div className="comment-depth">
+          {Array.from({ length: threadLevel }, (_, i) => (
+            <span key={i} className="comment-depth-bar" />
+          ))}
+          <div className="comment-depth-main">{top}</div>
+        </div>
+      ) : (
+        top
       )}
       {!showCommentToolbar ? (
         <div className="comment-toolbar">{kBtn}</div>

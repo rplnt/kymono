@@ -15,7 +15,14 @@ import { useTitle } from '@/utils/useTitle'
 import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
 import { layoutThread } from '@/utils/thread'
 import { useHistoryState } from '@/utils/useHistoryState'
-import { indexForNarrowing, narrowMatches, toFilterQuery } from '@/utils/nodeFilter'
+import {
+  indexForNarrowing,
+  narrowMatches,
+  nextMatchOrder,
+  sortMatches,
+  toFilterQuery,
+} from '@/utils/nodeFilter'
+import type { MatchOrder } from '@/utils/nodeFilter'
 import { nodeAuthors } from '@/utils/userSuggestions'
 import type { CollapseState } from '@/utils/thread'
 import { CONFIG_PATHS } from '@/config'
@@ -71,6 +78,8 @@ export function Node() {
   // What was typed to narrow the matches down, without asking the server again
   const [narrow, setNarrow] = useHistoryState('node.narrow', '')
   const [matchBatches, setMatchBatches] = useHistoryState('node.matchBatches', 1)
+  // The order the matches are shown in, also made here
+  const [matchOrder, setMatchOrder] = useHistoryState<MatchOrder>('node.matchOrder', 'thread')
   const scrollToMatchesRef = useRef(false)
   // Identifies the latest load, so a response that arrives late is ignored
   const loadIdRef = useRef(0)
@@ -203,7 +212,8 @@ export function Node() {
 
   // The matches of a filter come all at once, however many: they are revealed like a thread
   const matches = filterOutcome?.matches ?? NO_COMMENTS
-  const narrowIndex = useMemo(() => indexForNarrowing(matches), [matches])
+  const ordered = useMemo(() => sortMatches(matches, matchOrder), [matches, matchOrder])
+  const narrowIndex = useMemo(() => indexForNarrowing(ordered), [ordered])
   const narrowed = useMemo(() => narrowMatches(narrowIndex, narrow), [narrowIndex, narrow])
   const matchCount = narrowed.length
   const matchesShown = progressiveComments
@@ -242,6 +252,7 @@ export function Node() {
   const applyFilter = (input: string) => {
     setFilterInput(input)
     setNarrow('')
+    setMatchOrder('thread')
     setMatchBatches(1)
     setFilterRun((run) => run + 1)
     setFilterOpenFor(null)
@@ -252,10 +263,16 @@ export function Node() {
   const clearFilter = () => {
     setFilterInput('')
     setNarrow('')
+    setMatchOrder('thread')
   }
 
   const narrowDown = (typed: string) => {
     setNarrow(typed)
+    setMatchBatches(1)
+  }
+
+  const changeMatchOrder = () => {
+    setMatchOrder(nextMatchOrder)
     setMatchBatches(1)
   }
 
@@ -360,9 +377,12 @@ export function Node() {
               <FilterResults
                 filter={filter}
                 outcome={filterOutcome}
+                nodeDepth={node.depth}
                 narrow={narrow}
                 narrowed={narrowed}
                 onNarrow={narrowDown}
+                order={matchOrder}
+                onChangeOrder={changeMatchOrder}
                 shown={matchesShown}
                 batchSize={MATCHES_PER_BATCH}
                 onShowMore={showMoreMatches}

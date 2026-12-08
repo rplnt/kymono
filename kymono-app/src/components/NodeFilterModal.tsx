@@ -45,7 +45,7 @@ export function NodeFilterModal({
   return (
     <div className="insert-modal-backdrop filter-modal-backdrop" onClick={onClose}>
       <form
-        className="insert-modal"
+        className="filter-modal"
         role="dialog"
         aria-label="Filter comments"
         onClick={(e) => e.stopPropagation()}
@@ -54,14 +54,19 @@ export function NodeFilterModal({
           if (e.key === 'Escape') onClose()
         }}
       >
-        <div className="insert-modal-title">
-          Filter <b>{nodeName}</b>
+        <div className="filter-modal-title">
+          <span className="section-label">Filter</span>
+          <span className="filter-modal-node">{nodeName}</span>
+          <button type="button" className="toolbar-btn filter-modal-cancel" onClick={onClose}>
+            cancel
+          </button>
         </div>
-        <div className="user-suggestions-anchor">
+        <div className="filter-modal-row">
           <input
             ref={fieldRef}
             type="search"
-            className="insert-modal-input input-surface"
+            className="filter-modal-input"
+            aria-label="Filter by"
             value={typed}
             {...fieldProps}
             onFocus={(e) => e.target.select()}
@@ -71,20 +76,21 @@ export function NodeFilterModal({
             autoCapitalize="off"
             spellCheck={false}
           />
-          <UserSuggestions users={suggestions} active={active} onPick={pick} floating />
+          {/* Its name says what it would filter by; the hint below shows the same */}
+          <button
+            type="submit"
+            className="filter-modal-submit"
+            disabled={!ready}
+            aria-label={byUser ? 'Filter by user' : byText ? 'Filter by text' : 'Filter'}
+          >
+            filter
+          </button>
         </div>
+        <UserSuggestions users={suggestions} active={active} onPick={pick} />
         <div className="filter-modal-hint">
-          <span className={byText ? 'on' : undefined}>Title, content</span>, or{' '}
+          <span className={byText ? 'on' : undefined}>title or content</span>, or{' '}
           <span className={byUser ? 'on' : undefined}>@@user@@</span>
           {kind === 'both' && <span> · one at a time for now</span>}
-        </div>
-        <div className="insert-modal-actions">
-          <button type="submit" className="reply-submit" disabled={!ready}>
-            {byUser ? 'Filter by user' : byText ? 'Filter by text' : 'Filter'}
-          </button>
-          <button type="button" className="reply-submit" onClick={onClose}>
-            Cancel
-          </button>
         </div>
       </form>
     </div>

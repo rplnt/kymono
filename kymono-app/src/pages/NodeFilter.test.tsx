@@ -84,6 +84,71 @@ describe('Node filter', () => {
     expect(reply.style.marginLeft).toBe('0px')
   })
 
+  it('shows how deep in the thread a match is as bars, and nothing for an answer to the node', async () => {
+    await openNode()
+    await filterBy('tyres', 'Filter by text')
+    await screen.findByText('3 found')
+
+    // The border every comment has is the first bar: a reply to a comment gets one beside it
+    const reply = document.getElementById('comment-502') as HTMLElement
+    expect(reply.querySelectorAll('.comment-depth-bar')).toHaveLength(1)
+
+    const top = document.getElementById('comment-501') as HTMLElement
+    expect(top.querySelectorAll('.comment-depth-bar')).toHaveLength(0)
+  })
+
+  it('counts the levels from the node, wherever in the site it is', async () => {
+    // As the site gives them: the depth of a comment is the length of its path from the root
+    const deep = nodeResponse(
+      {
+        node_id: '500',
+        node_name: 'Winter cycling',
+        template_id: '3',
+        node_vector: '0'.repeat(32),
+      },
+      [
+        { node_id: '501', node_name: 'studded tyres?', depth: 40 },
+        { node_id: '502', node_parent: '501', node_name: 're: studded tyres?', depth: 48 },
+        { node_id: '505', node_parent: '599', node_name: 'tyres in snow', depth: 72 },
+      ]
+    )
+    mockBackend({ nodes: { '500': deep } })
+    renderApp('/id/500')
+    await screen.findByRole('heading', { name: 'Winter cycling' })
+    await filterBy('tyres', 'Filter by text')
+    await screen.findByText('3 found')
+
+    const bars = (id: string) =>
+      (document.getElementById(id) as HTMLElement).querySelectorAll('.comment-depth-bar').length
+    expect([bars('comment-501'), bars('comment-502'), bars('comment-505')]).toEqual([0, 1, 4])
+  })
+
+  it('does not show a match as cut off from its thread because its parent did not match', async () => {
+    // The site marks such a match as an orphan, which a thread shows dashed and as new
+    const marked = nodeResponse({ node_id: '500', node_name: 'Winter cycling', template_id: '3' }, [
+      { node_id: '501', node_name: 'studded tyres?' },
+      { node_id: '502', node_parent: '599', node_name: 're: tyres', depth: 16, orphan: 1 },
+    ])
+    mockBackend({ nodes: { '500': marked } })
+    renderApp('/id/500')
+    await screen.findByRole('heading', { name: 'Winter cycling' })
+    expect(document.getElementById('comment-502')).toHaveClass('comment-orphan')
+
+    await filterBy('tyres', 'Filter by text')
+    await screen.findByText('2 found')
+
+    const match = document.getElementById('comment-502') as HTMLElement
+    expect(match).not.toHaveClass('comment-orphan')
+    expect(within(match).queryByText('NEW')).toBeNull()
+    expect(match.querySelectorAll('.comment-depth-bar')).toHaveLength(1)
+  })
+
+  it('leaves the comments of the thread itself without bars', async () => {
+    await openNode()
+
+    expect(document.querySelector('.comment-depth-bar')).toBeNull()
+  })
+
   it('marks the text that was looked for', async () => {
     await openNode()
     await filterBy('tyres', 'Filter by text')
@@ -137,7 +202,7 @@ describe('Node filter', () => {
 
     await openFilter()
     await userEvent.type(field(), 'tyres')
-    await userEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'cancel' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     await openFilter()
@@ -336,6 +401,133 @@ describe('Node filter', () => {
       await screen.findByText('1 found')
 
       expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('sorting the matches', () => {
+    // Four matches in the order of the thread, as the server gives them: 504 is the
+    // latest written, 502 has the most K
+    const scored = () =>
+      nodeResponse({ node_id: '500', node_name: 'Winter cycling', template_id: '3' }, [
+        {
+          node_id: '501',
+          node_name: 'studded tyres?',
+          k: '1',
+          login: 'zuzka',
+          node_created: '2026-03-01 10:00:00',
+        },
+        {
+          node_id: '502',
+          node_parent: '501',
+          node_name: 're: tyres',
+          k: '5',
+          depth: 16,
+          node_created: '2026-03-01 11:00:00',
+        },
+        {
+          node_id: '503',
+          node_parent: '502',
+          node_name: 'tyres, again',
+          k: '0',
+          depth: 24,
+          node_created: '2026-03-03 09:00:00',
+        },
+        {
+          node_id: '504',
+          node_name: 'wide tyres',
+          k: '1',
+          login: 'zuzka',
+          node_created: '2026-03-04 09:00:00',
+        },
+        { node_id: '505', node_name: 'lights', k: '9', node_created: '2026-03-05 09:00:00' },
+      ])
+    const sort = () => screen.getByRole('button', { name: /^sort:/ })
+    const narrow = () => screen.getByRole('searchbox', { name: 'Narrow down the matches' })
+    const inThread = ['comment-501', 'comment-502', 'comment-503', 'comment-504']
+    const newest = ['comment-504', 'comment-503', 'comment-502', 'comment-501']
+    const topK = ['comment-502', 'comment-501', 'comment-504', 'comment-503']
+
+    async function filteredByTyres() {
+      const backend = mockBackend({ nodes: { '500': scored() } })
+      renderApp('/id/500')
+      await screen.findByRole('heading', { name: 'Winter cycling' })
+      await filterBy('tyres', 'Filter by text')
+      await screen.findByText('4 found')
+      return backend
+    }
+
+    it('starts with the matches in the order of the thread, as the server gave them', async () => {
+      await filteredByTyres()
+
+      expect(sort()).toHaveTextContent('sort: default')
+      expect(shown()).toEqual(inThread)
+    })
+
+    it('goes on to the next order with each press, without asking again', async () => {
+      const backend = await filteredByTyres()
+
+      await userEvent.click(sort())
+      expect(sort()).toHaveTextContent('sort: newest')
+      expect(shown()).toEqual(newest)
+
+      await userEvent.click(sort())
+      expect(sort()).toHaveTextContent('sort: top k')
+      expect(shown()).toEqual(topK)
+
+      await userEvent.click(sort())
+      expect(sort()).toHaveTextContent('sort: default')
+      expect(shown()).toEqual(inThread)
+
+      expect(backend.posts(NODE_PATH)).toHaveLength(1)
+    })
+
+    it('keeps the order while the matches are narrowed down', async () => {
+      await filteredByTyres()
+      await userEvent.click(sort())
+
+      await userEvent.type(narrow(), 'tyres')
+      expect(shown()).toEqual(newest)
+
+      await userEvent.type(narrow(), ' zuzka')
+      expect(shown()).toEqual(['comment-504', 'comment-501'])
+      expect(sort()).toHaveTextContent('sort: newest')
+    })
+
+    it('starts over with a new filter', async () => {
+      await filteredByTyres()
+      await userEvent.click(sort())
+
+      await userEvent.click(screen.getByRole('button', { name: 'title or content: “tyres”' }))
+      await userEvent.clear(field())
+      await userEvent.type(field(), '@@zuzka@@{Enter}')
+
+      await waitFor(() => expect(shown()).toEqual(['comment-501', 'comment-504']))
+      expect(sort()).toHaveTextContent('sort: default')
+    })
+
+    it('is still there when the reader comes back to the node', async () => {
+      const backend = await filteredByTyres()
+      backend.data.nodes['600'] = nodeResponse({ node_id: '600', node_name: 'Elsewhere' })
+      await userEvent.click(sort())
+      await userEvent.click(sort())
+
+      navigateTo('/id/600')
+      await screen.findByRole('heading', { name: 'Elsewhere' })
+      act(() => window.history.back())
+
+      await screen.findByText('4 found')
+      expect(sort()).toHaveTextContent('sort: top k')
+      expect(shown()).toEqual(topK)
+    })
+
+    it('is not offered for a single match', async () => {
+      await filteredByTyres()
+      await userEvent.click(screen.getByRole('button', { name: 'title or content: “tyres”' }))
+      await userEvent.clear(field())
+      await userEvent.type(field(), 'lights{Enter}')
+      await screen.findByText('1 found')
+
+      expect(screen.queryByRole('button', { name: /^sort:/ })).not.toBeInTheDocument()
     })
   })
 

@@ -140,6 +140,10 @@ def filtered(html: str, search_type: str, search: str) -> str:
     return rewrite_node_json(html, keep_matches)
 
 
+# How long the proxy waits for the target, in seconds. httpx gives up after 5 unless told
+# otherwise, which a filter over a long thread can take longer than.
+PROXY_TIMEOUT_S = 10.0
+
 async def proxy_post(path: str, body: bytes, content_type: str) -> Response:
     """Forward POST request to the proxy target.
 
@@ -150,7 +154,7 @@ async def proxy_post(path: str, body: bytes, content_type: str) -> Response:
     cookies = {"PHPSESSID": PROXY_PHPSESSID}
     headers = {"content-type": content_type}
 
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=PROXY_TIMEOUT_S) as client:
         response = await client.post(
             url, content=body, headers=headers, cookies=cookies, follow_redirects=False
         )
@@ -170,7 +174,7 @@ async def proxy_request(path: str) -> Response:
     url = f"{PROXY_HOST}{path}"
     cookies = {"PHPSESSID": PROXY_PHPSESSID}
 
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=PROXY_TIMEOUT_S) as client:
         response = await client.get(url, cookies=cookies, follow_redirects=True)
         print(f"PROXY: {path} -> {response.status_code} ({len(response.content)} bytes)")
         return Response(

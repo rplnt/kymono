@@ -384,7 +384,9 @@ export async function fetchFilteredChildren(
     )
   }
   const lastVisit = data.node.last_visit ? parseServerDate(data.node.last_visit) : undefined
-  return (data.children || []).map((c) => parseChildJson(c, lastVisit))
+  // A match whose parent is not a match comes marked as an orphan, as a comment cut off from
+  // its thread is. Here every match is out of its thread, so the mark says nothing.
+  return (data.children || []).map((c) => parseChildJson({ ...c, orphan: 0 }, lastVisit))
 }
 
 /** What the configuration form of a node needs. Never cached: it is edited from. */

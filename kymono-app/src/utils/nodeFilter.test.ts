@@ -1,5 +1,12 @@
 import { rawChild } from '@/test/fixtures'
-import { indexForNarrowing, narrowMatches, narrowWords, parseFilterInput } from './nodeFilter'
+import {
+  indexForNarrowing,
+  narrowMatches,
+  narrowWords,
+  nextMatchOrder,
+  parseFilterInput,
+  sortMatches,
+} from './nodeFilter'
 import { parseChildJson } from './parse'
 
 describe('parseFilterInput', () => {
@@ -77,5 +84,42 @@ describe('narrowMatches', () => {
   it('gives the words that were typed, for marking them', () => {
     expect(narrowWords('  zuzka   worth ')).toEqual(['zuzka', 'worth'])
     expect(narrowWords(' ')).toEqual([])
+  })
+})
+
+describe('sortMatches', () => {
+  // As the server gives them: in the order of the thread
+  const matches = [
+    parseChildJson(rawChild({ node_id: '1', k: '0', node_created: '2026-03-02 10:00:00' })),
+    parseChildJson(rawChild({ node_id: '2', k: '3', node_created: '2026-03-05 09:00:00' })),
+    parseChildJson(rawChild({ node_id: '3', k: '0', node_created: '2026-03-02 10:00:00' })),
+    parseChildJson(rawChild({ node_id: '4', k: '7', node_created: '2026-03-01 08:00:00' })),
+    parseChildJson(rawChild({ node_id: '5', k: '3', node_created: '2026-03-07 12:00:00' })),
+  ]
+  const ids = (order: Parameters<typeof sortMatches>[1]) =>
+    sortMatches(matches, order).map((c) => c.id)
+
+  it('leaves the order of the thread as the server gave it', () => {
+    expect(sortMatches(matches, 'thread')).toBe(matches)
+  })
+
+  it('puts the latest written first, equals as they came', () => {
+    expect(ids('newest')).toEqual(['5', '2', '1', '3', '4'])
+  })
+
+  it('puts the most K first, equals as they came', () => {
+    expect(ids('k')).toEqual(['4', '2', '5', '1', '3'])
+  })
+
+  it('does not change the matches it was given', () => {
+    ids('k')
+    ids('newest')
+    expect(matches.map((c) => c.id)).toEqual(['1', '2', '3', '4', '5'])
+  })
+
+  it('goes round the orders', () => {
+    expect(nextMatchOrder('thread')).toBe('newest')
+    expect(nextMatchOrder('newest')).toBe('k')
+    expect(nextMatchOrder('k')).toBe('thread')
   })
 })

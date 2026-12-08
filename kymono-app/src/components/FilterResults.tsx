@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import type { NodeComment } from '@/types'
-import { narrowWords } from '@/utils/nodeFilter'
-import type { FilterQuery } from '@/utils/nodeFilter'
+import { MATCH_ORDER_LABELS, narrowWords } from '@/utils/nodeFilter'
+import type { FilterQuery, MatchOrder } from '@/utils/nodeFilter'
+import { levelUnder } from '@/utils/thread'
 import type { CollapseState } from '@/utils/thread'
 import { Comment } from '@/components/Comment'
 
@@ -15,10 +16,15 @@ interface FilterResultsProps {
   filter: FilterQuery
   /** Null while the matches are being looked for */
   outcome: FilterOutcome | null
+  /** The depth of the node the matches are under, to tell their level in its thread */
+  nodeDepth: number
   /** What was typed to narrow the matches down, and the matches that have it */
   narrow: string
   narrowed: NodeComment[]
   onNarrow: (typed: string) => void
+  /** The order the matches are in, and a step on to the next one */
+  order: MatchOrder
+  onChangeOrder: () => void
   /** How many of those to show for now, and how many more a step adds */
   shown: number
   batchSize: number
@@ -32,16 +38,21 @@ interface FilterResultsProps {
 }
 
 /**
- * The comments of a node that match a filter, in place of its thread: flat, since they
- * come from anywhere in it, under a line that says what was looked for. The server gives
- * all of them at once, so a field narrows them down further as it is typed into.
+ * The comments of a node that match a filter, in place of its thread, under a line that
+ * says what was looked for. They come from anywhere in it, so they are not indented, which
+ * would make each look like an answer to the one above: a line is between them, and the
+ * level of each shows as bars. The server gives all of them at once, so they are put in
+ * another order and narrowed down further here, without asking it again.
  */
 export function FilterResults({
   filter,
   outcome,
+  nodeDepth,
   narrow,
   narrowed,
   onNarrow,
+  order,
+  onChangeOrder,
   shown,
   batchSize,
   onShowMore,
@@ -74,6 +85,15 @@ export function FilterResults({
           {filter.kind === 'user' ? 'user' : 'title or content'}:{' '}
           <span className="filter-term">“{filter.value}”</span>
         </button>
+        {matches && matches.length > 1 && (
+          <button
+            className="toolbar-btn filter-sort"
+            onClick={onChangeOrder}
+            title="Change the order"
+          >
+            sort: <span className="filter-term">{MATCH_ORDER_LABELS[order]}</span>
+          </button>
+        )}
         <button className="toolbar-btn filter-clear" onClick={onClear}>
           clear
         </button>
@@ -106,18 +126,23 @@ export function FilterResults({
 
       {matches && narrowed.length === 0 && <p className="filter-empty">nothing found</p>}
 
-      {visible?.map((comment, i) => (
-        <Comment
-          key={comment.id}
-          comment={comment}
-          level={0}
-          collapsed={collapsed.get(comment.id)}
-          onToggleCollapse={onToggleCollapse}
-          prevId={visible[i - 1]?.id ?? null}
-          nextId={visible[i + 1]?.id ?? null}
-          highlight={highlight}
-        />
-      ))}
+      {visible && visible.length > 0 && (
+        <div className="filter-matches">
+          {visible.map((comment, i) => (
+            <Comment
+              key={comment.id}
+              comment={comment}
+              level={0}
+              threadLevel={levelUnder(comment, nodeDepth)}
+              collapsed={collapsed.get(comment.id)}
+              onToggleCollapse={onToggleCollapse}
+              prevId={visible[i - 1]?.id ?? null}
+              nextId={visible[i + 1]?.id ?? null}
+              highlight={highlight}
+            />
+          ))}
+        </div>
+      )}
 
       {remaining > 0 && (
         <button className="btn btn-show-more" onClick={onShowMore}>

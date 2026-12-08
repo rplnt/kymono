@@ -66,3 +66,33 @@ export function narrowMatches(index: NarrowEntry[], typed: string): NodeComment[
     .filter((entry) => words.every((word) => entry.text.includes(word)))
     .map((entry) => entry.comment)
 }
+
+/**
+ * The orders the matches can be shown in. The first is the one the server gives them in,
+ * that of the thread; the others are made here, out of the matches already there.
+ */
+export const MATCH_ORDERS = ['thread', 'newest', 'k'] as const
+export type MatchOrder = (typeof MATCH_ORDERS)[number]
+
+export const MATCH_ORDER_LABELS: Record<MatchOrder, string> = {
+  thread: 'default',
+  newest: 'newest',
+  k: 'top k',
+}
+
+/** The order after this one, the first again after the last. */
+export function nextMatchOrder(order: MatchOrder): MatchOrder {
+  return MATCH_ORDERS[(MATCH_ORDERS.indexOf(order) + 1) % MATCH_ORDERS.length]
+}
+
+/**
+ * The matches in an order: the latest written first, or the most K first. Equals stay as
+ * the server gave them, as all of them do in the order of the thread.
+ */
+export function sortMatches(matches: NodeComment[], order: MatchOrder): NodeComment[] {
+  if (order === 'newest') {
+    return [...matches].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+  }
+  if (order === 'k') return [...matches].sort((a, b) => b.karma - a.karma)
+  return matches
+}
