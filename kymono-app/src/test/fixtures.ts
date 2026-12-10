@@ -11,6 +11,7 @@ import type {
   RawNodeResponse,
   RawPeopleItem,
   RawReply,
+  RawVisitor,
 } from '@/utils/parse'
 
 export const TEST_USER_ID = '1000'
@@ -192,6 +193,21 @@ export function rawBookmarkCategory(
         lastVisit: '2026-03-05 10:00:00',
       },
     ],
+    ...overrides,
+  }
+}
+
+/** A user in a node's stats (templates/stats.*.tpl), as the server lists them. */
+export function rawVisitor(overrides: Partial<RawVisitor> = {}): RawVisitor {
+  return {
+    userId: '2000',
+    login: 'visitor',
+    lastVisit: '2026-03-05 10:00:00',
+    visits: '1',
+    unread: '0',
+    booked: false,
+    givenK: false,
+    permission: '',
     ...overrides,
   }
 }

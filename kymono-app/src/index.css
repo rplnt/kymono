@@ -3355,3 +3355,156 @@ a {
   color: var(--color-text-secondary);
   padding: var(--space-4) 0;
 }
+
+/* Who has been in a node */
+.stats-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 800px;
+  padding: var(--space-2) var(--space-3);
+}
+
+.stats-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.stats-title {
+  font-size: inherit;
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.stats-summary,
+.stats-count,
+.stats-range-label {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.stats-sort .k-tab {
+  padding: var(--space-2) var(--space-3);
+}
+
+.stats-sort .k-tab:first-child {
+  padding-left: 0;
+}
+
+.stats-sort-dir {
+  margin-left: 0.2em;
+}
+
+.stats-filters {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.stats-range {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* The buttons are the app's plain ones (.reply-submit); one that is on is lit as the
+   comment filter's button is. Also while hovered: on a touch screen the hover stays. */
+.reply-submit.stats-flag.active,
+.reply-submit.stats-flag.active:hover {
+  border-color: var(--color-border-soft);
+  background: var(--color-phosphor-glow);
+  color: var(--color-phosphor-bright);
+}
+
+.stats-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.stats-row {
+  align-items: center;
+  padding-left: var(--space-2);
+}
+
+.stats-avatar-link {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.stats-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  object-fit: cover;
+  object-position: top left;
+  background: var(--color-bg-surface);
+}
+
+.stats-login {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stats-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.stats-booked,
+.stats-unread {
+  color: var(--color-text-secondary);
+}
+
+.stats-visits,
+.stats-last-visit {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-k {
+  flex-shrink: 0;
+  width: 1em;
+  font-size: var(--font-size-xs);
+  text-align: center;
+}
+
+.stats-visits {
+  /* Room for 99999× */
+  min-width: 6.5ch;
+}
+
+.stats-last-visit {
+  min-width: 3em;
+}
+
+.stats-last-visit .comment-date {
+  font-size: inherit;
+}
+
+.stats-booked {
+  display: inline-flex;
+}
+
+.stats-permission {
+  display: inline-flex;
+  color: var(--color-phosphor);
+}
+
+/* Users who may not write here, or not come in at all, fade */
+.stats-row.level-silence .stats-login,
+.stats-row.level-ban .stats-login {
+  opacity: 0.55;
+}

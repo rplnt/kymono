@@ -366,18 +366,15 @@ describe('node links', () => {
       a.getAttribute('target'),
     ])
 
-  it("link the node's lists on the site, each in a new tab", async () => {
+  it("open the node's stats here, and its other lists on the site in a new tab", async () => {
     await openNode({ node_children_count: '2' })
 
-    expect(rows()).toEqual(['stats|by_visit|by_K', 'K|my_K|given_K', 'commanders', 'polls'])
+    expect(rows()).toEqual(['stats', 'K|my_K|given_K', 'polls'])
     expect(links()).toEqual([
-      ['stats', 'https://kyberia.sk/id/500/1961037', '_blank'],
-      ['by_visit', 'https://kyberia.sk/id/500/748131', '_blank'],
-      ['by_K', 'https://kyberia.sk/id/500/1908499', '_blank'],
+      ['stats', '#/stats/500', null],
       ['K', 'https://kyberia.sk/id/500/15', '_blank'],
       ['my_K', 'https://kyberia.sk/id/500/1730933', '_blank'],
       ['given_K', 'https://kyberia.sk/id/500/1760498', '_blank'],
-      ['commanders', 'https://kyberia.sk/id/500/2224463', '_blank'],
       ['polls', 'https://kyberia.sk/id/500/1549314', '_blank'],
     ])
   })
@@ -385,7 +382,18 @@ describe('node links', () => {
   it('leave out the K lists for a node without children, as the site does', async () => {
     await openNode({ node_children_count: '0' })
 
-    expect(rows()).toEqual(['stats|by_visit|by_K', 'commanders', 'polls'])
+    expect(rows()).toEqual(['stats', 'polls'])
+  })
+
+  it('show the node of its stats page, and close when the stats are opened', async () => {
+    await openNode({})
+
+    await userEvent.click(screen.getByRole('link', { name: 'stats' }))
+
+    expect(await screen.findByLabelText('Filter users')).toBeInTheDocument()
+    expect(document.querySelector('.side-panel')).not.toHaveClass('open')
+    await openSidebar()
+    expect(document.querySelector('.side-panel-node .node-name')).toHaveTextContent('Some forum')
   })
 })
 

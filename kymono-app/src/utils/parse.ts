@@ -7,6 +7,8 @@ import type {
   NodeAncestor,
   NodeComment,
   NodeConfiguration,
+  NodeStats,
+  NodeVisitor,
   KItem,
   LatestReply,
   FriendSubmission,
@@ -142,6 +144,26 @@ export interface RawConfigureResponse {
   canConfigure: boolean
   canEditContent: boolean
   anticsrf?: string
+}
+
+export interface RawVisitor {
+  userId: string
+  login: string
+  lastVisit: string | null
+  visits: string | number | null
+  unread: string | number | null
+  booked: boolean
+  givenK: boolean
+  permission?: string | null
+}
+
+/** Emitted by templates/stats.*.tpl */
+export interface RawStatsResponse {
+  node: RawNode
+  nodeImageUrl?: string
+  creatorImageUrl?: string
+  node_views: number | string
+  visitors: RawVisitor[]
 }
 
 export interface RawReply {
@@ -336,6 +358,34 @@ export function parseConfigureJson(raw: RawConfigureResponse): NodeConfiguration
     canEditContent: raw.canEditContent === true,
     isCode: typeof link === 'string' && link.includes('template://'),
     anticsrf: raw.anticsrf || undefined,
+  }
+}
+
+export function parseVisitor(raw: RawVisitor): NodeVisitor {
+  const lastVisit = optionalDate(raw.lastVisit)
+  return {
+    userId: String(raw.userId),
+    login: raw.login ?? '',
+    imageUrl: getImageUrl(String(raw.userId)),
+    lastVisit: lastVisit && !isNaN(lastVisit.getTime()) ? lastVisit : null,
+    visits: toInt(raw.visits),
+    unread: toInt(raw.unread),
+    booked: raw.booked === true,
+    givenK: raw.givenK === true,
+    permission: raw.permission ?? '',
+  }
+}
+
+export function parseStatsJson(raw: RawStatsResponse): NodeStats {
+  return {
+    node: parseNodeJson(
+      raw.node,
+      false,
+      Number(raw.node_views) || 0,
+      raw.nodeImageUrl,
+      raw.creatorImageUrl
+    ),
+    visitors: (raw.visitors || []).map(parseVisitor),
   }
 }
 

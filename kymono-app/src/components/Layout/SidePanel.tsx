@@ -290,8 +290,13 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
                 </NavLink>
               )}
 
-              {/* The node's lists: not built here yet, so they open on the site */}
+              {/* The node's lists: its stats are here, the rest are not built yet, so they open on the site */}
               <div className="sidebar-links sidebar-node-links">
+                <div className="sidebar-links-row">
+                  <NavLink to={`/stats/${currentNode.id}`} onClick={onClose}>
+                    stats
+                  </NavLink>
+                </div>
                 {config.nodeLists
                   .filter((row) => !row.needsChildren || currentNode.childrenCount > 0)
                   .map((row) => (

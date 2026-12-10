@@ -13,6 +13,7 @@ export {
   fetchNodeData,
   fetchFilteredChildren,
   fetchNodeConfiguration,
+  fetchNodeStats,
   updateNodeTitle,
   updateNodeContent,
   moveNodeToBin,

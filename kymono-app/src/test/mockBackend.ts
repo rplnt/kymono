@@ -22,6 +22,8 @@ import type {
   RawNodeResponse,
   RawPeopleItem,
   RawReply,
+  RawStatsResponse,
+  RawVisitor,
 } from '@/utils/parse'
 import { TEST_ANTICSRF, TEST_USER_ID } from './fixtures'
 
@@ -37,6 +39,8 @@ export interface BackendData {
   mailCount: number
   /** Node pages keyed by node id. Unknown ids get the "no permissions" page. */
   nodes: Record<string, RawNodeResponse>
+  /** Who has been in a node, keyed by node id, as its stats list them. */
+  visitors: Record<string, RawVisitor[]>
 }
 
 export interface RecordedRequest {
@@ -116,6 +120,11 @@ function configurePage(node: RawNode): RawConfigureResponse {
   }
 }
 
+/** What templates/stats.*.tpl emits: the node and who has been in it. */
+function statsPage(node: RawNodeResponse, visitors: RawVisitor[]): RawStatsResponse {
+  return { node: node.node, node_views: node.node_views, visitors }
+}
+
 function configureNode(node: RawNode, form: Record<string, string>): void {
   if (form.event === 'configure_node_name') node.node_name = form.node_name
   if (form.event === 'configure_content') node.node_content = form.node_content
@@ -152,6 +161,7 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
     mail: [],
     mailCount: 0,
     nodes: {},
+    visitors: {},
     ...initial,
   }
   const requests: RecordedRequest[] = []
@@ -212,6 +222,10 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
       if (!node) return { body: NO_PERMISSION_PAGE }
       if (nodeMatch[2] === t.configure) {
         return { body: jsonScript('kymono.configure', configurePage(node.node)) }
+      }
+      if (nodeMatch[2] === t.stats) {
+        const visitors = data.visitors[nodeMatch[1]] ?? []
+        return { body: jsonScript('kymono.stats', statsPage(node, visitors)) }
       }
       return { body: jsonScript('kymono.node', node) }
     }

@@ -23,19 +23,14 @@ export const config = {
     mail: '9301411',
     lastK: '9301400',
     configure: '9352953',
+    stats: '9353796',
   },
   /**
    * The site's own views of a node, in the rows its sidebar shows them in. A row marked
    * `needsChildren` lists the node's children, so it is left out when there are none.
+   * The site's stats, by_visit, by_K and commanders are replaced by the app's own stats.
    */
   nodeLists: [
-    {
-      links: [
-        { label: 'stats', template: '1961037' },
-        { label: 'by_visit', template: '748131' },
-        { label: 'by_K', template: '1908499' },
-      ],
-    },
     {
       needsChildren: true,
       links: [
@@ -44,7 +39,6 @@ export const config = {
         { label: 'given_K', template: '1760498' },
       ],
     },
-    { links: [{ label: 'commanders', template: '2224463' }] },
     { links: [{ label: 'polls', template: '1549314' }] },
   ] as { needsChildren?: boolean; links: { label: string; template: string }[] }[],
   /** The site's own views of what a user did, as its sidebar lists them for a user node. */

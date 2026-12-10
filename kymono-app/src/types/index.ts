@@ -152,6 +152,30 @@ export interface NodeConfiguration {
   anticsrf?: string
 }
 
+/** A user who has been in a node, as the node's stats list them */
+export interface NodeVisitor {
+  userId: string
+  login: string
+  imageUrl: string
+  /** When they last showed the node; null if the server has no date */
+  lastVisit: Date | null
+  visits: number
+  /** What is new in the node for them since their last visit */
+  unread: number
+  booked: boolean
+  givenK: boolean
+  /** Their role in the node ('master', 'op', 'ban', ...), empty when they have none */
+  permission: string
+}
+
+/** Who has been in a node (see templates/stats.*.tpl) */
+export interface NodeStats {
+  /** The node as the side panel shows it */
+  node: NodeData
+  /** In the order the server lists them: most recent visit first */
+  visitors: NodeVisitor[]
+}
+
 // Node comment/child types
 export interface NodeComment {
   id: string

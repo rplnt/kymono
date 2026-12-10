@@ -6,6 +6,7 @@ import type {
   NodeResponse,
   NodeComment,
   NodeConfiguration,
+  NodeStats,
   KItem,
   FriendSubmission,
   MailMessage,
@@ -18,6 +19,7 @@ import {
   parseNodeJson,
   parseChildJson,
   parseConfigureJson,
+  parseStatsJson,
   parseKItem,
   parseLastKItem,
   parseReply,
@@ -31,6 +33,7 @@ import type {
   RawPeopleItem,
   RawNodeResponse,
   RawConfigureResponse,
+  RawStatsResponse,
   RawKItem,
   RawLastKItem,
   RawReply,
@@ -413,6 +416,16 @@ export async function fetchNodeConfiguration(nodeId: string): Promise<NodeConfig
     throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node data')
   }
   return parseConfigureJson(data)
+}
+
+/** Who has been in a node. Never cached: it is what is happening now. */
+export async function fetchNodeStats(nodeId: string): Promise<NodeStats> {
+  const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.stats}`)
+  const data = extractJson<RawStatsResponse>(html, 'kymono.stats')
+  if (!data) {
+    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node stats')
+  }
+  return parseStatsJson(data)
 }
 
 // ---------------------------------------------------------------------------
