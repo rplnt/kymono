@@ -1,3 +1,4 @@
+import { config } from '@/config'
 import { applyNl2br, localizeKyberiaLinks, sanitizeHtml, sanitizeMailHtml, stripHtml } from './html'
 
 describe('stripHtml', () => {
@@ -51,6 +52,51 @@ describe('sanitizeMailHtml', () => {
     expect(sanitizeMailHtml('<img src="https://x.sk/a.png" onerror="x()">')).toBe(
       '<a href="https://x.sk/a.png" target="_blank" rel="noopener noreferrer">https://x.sk/a.png</a>'
     )
+  })
+
+  const external = (href: string, label = href) =>
+    `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`
+
+  it('makes links to nodes of the site open in the app', () => {
+    expect(sanitizeMailHtml('<a href="/id/123">here</a>')).toBe('<a href="/id/123">here</a>')
+    expect(sanitizeMailHtml("<a href='https://kyberia.sk/id/123/'>here</a>")).toBe(
+      '<a href="/id/123">here</a>'
+    )
+    expect(sanitizeMailHtml('<a href=//www.kyberia.sk/id/123/456>here</a>')).toBe(
+      '<a href="/id/123">here</a>'
+    )
+    expect(sanitizeMailHtml('see https://kyberia.sk/id/123')).toBe(
+      'see <a href="/id/123">https://kyberia.sk/id/123</a>'
+    )
+  })
+
+  it('keeps links to other pages of the site and links without a protocol', () => {
+    // The site's address is only needed where the app does not run on the site itself
+    expect(sanitizeMailHtml('<a href="/k">K</a>')).toBe(external(`${config.externalBase}/k`, 'K'))
+    expect(sanitizeMailHtml('<a href="//x.sk/a">x</a>')).toBe(external('https://x.sk/a', 'x'))
+    expect(sanitizeMailHtml('<a href="x.sk">x</a> <a>y</a>')).toBe('x y')
+  })
+
+  it('makes links of addresses written as text', () => {
+    expect(sanitizeMailHtml('look: https://x.sk/a?b=1&c=2, ok?<br>(http://y.sk/z).')).toBe(
+      `look: ${external('https://x.sk/a?b=1&amp;c=2')}, ok?<br>(${external('http://y.sk/z')}).`
+    )
+    expect(sanitizeMailHtml('https://en.wikipedia.org/wiki/Mail_(armour)')).toBe(
+      external('https://en.wikipedia.org/wiki/Mail_(armour)')
+    )
+    expect(sanitizeMailHtml('<b>https://x.sk/"<i>x</i></b>')).toBe(
+      `<b>${external('https://x.sk/')}&quot;<i>x</i></b>`
+    )
+  })
+
+  it('leaves the text of a link alone', () => {
+    expect(sanitizeMailHtml('<a href="https://x.sk/">https://x.sk/ <b>now</b></a>')).toBe(
+      external('https://x.sk/', 'https://x.sk/ <b>now</b>')
+    )
+    expect(sanitizeMailHtml('<a href="https://x.sk/"><img src="https://x.sk/a.png"></a>')).toBe(
+      external('https://x.sk/', 'https://x.sk/a.png')
+    )
+    expect(sanitizeMailHtml('<a href="javascript:x()">https://x.sk/</a>')).toBe('https://x.sk/')
   })
 })
 

@@ -16,6 +16,7 @@ import {
 import { parseServerDate } from '@/utils/date'
 import { getImageUrl } from '@/utils/parse'
 import { useTitle } from '@/utils/useTitle'
+import { useContentLinks } from '@/utils/useContentLinks'
 import { loadUnseenMail, saveUnseenMail } from '@/utils/mailUnseen'
 import { suggestUsers } from '@/utils/userSuggestions'
 import { NodeLink } from '@/components/NodeLink'
@@ -48,7 +49,8 @@ const NO_IDS: ReadonlySet<string> = new Set()
 
 const MailBody = memo(function MailBody({ text }: { text: string }) {
   const html = useMemo(() => sanitizeMailHtml(text), [text])
-  return <div className="mail-body" dangerouslySetInnerHTML={{ __html: html }} />
+  const onClick = useContentLinks()
+  return <div className="mail-body" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
 })
 
 function groupIntoConversations(

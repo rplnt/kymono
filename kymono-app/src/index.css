@@ -2650,6 +2650,8 @@ a {
   padding-left: 36px;
   margin-top: 2px;
   line-height: var(--line-height-normal);
+  /* A long address would otherwise widen the whole page */
+  overflow-wrap: anywhere;
 }
 
 .mail-body a {

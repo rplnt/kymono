@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { deferred, jsonScript, mockBackend } from '@/test/mockBackend'
 import type { MockResponse } from '@/test/mockBackend'
 import { config } from '@/config'
-import { rawMail } from '@/test/fixtures'
+import { nodeResponse, rawMail } from '@/test/fixtures'
 import { renderApp } from '@/test/render'
 
 // The signed-in user is 1000 ("me"); see TEST_USER_ID
@@ -249,6 +249,19 @@ describe('Mail page', () => {
     )
 
     expect(await screen.findByText('hi there')).toBeInTheDocument()
+  })
+
+  it('opens a link to a node inside the app', async () => {
+    mockBackend({
+      mail: [fromThem({ mail_text: 'read <a href="https://kyberia.sk/id/500">this</a>' })],
+      nodes: { '500': nodeResponse({ node_id: '500', node_name: 'Linked node' }) },
+    })
+    renderApp('/mail/2000')
+
+    await userEvent.click(await screen.findByText('this'))
+
+    await waitFor(() => expect(window.location.hash).toBe('#/id/500'))
+    expect((await screen.findAllByText('Linked node')).length).toBeGreaterThan(0)
   })
 
   it('renders message bodies through the mail sanitizer', async () => {
