@@ -59,6 +59,8 @@ export const config = {
   ],
   /** The site's search. Not built here, so it is linked on the site. */
   searchNodeId: '25',
+  /** The site's mail. Mail is sent to it, and showing it is what marks mail read. */
+  mailNodeId: '24',
   /** Parent of nodes that were thrown away. */
   binNodeId: '123456',
   mpnBlacklist: new Set([

@@ -5,6 +5,8 @@ import { useConfigValue, useUser } from '@/contexts'
 import {
   fetchMailData,
   fetchPeopleData,
+  markMailRead,
+  mailWasRead,
   sendMail,
   formatRelativeString,
   formatDate,
@@ -14,6 +16,7 @@ import {
 import { parseServerDate } from '@/utils/date'
 import { getImageUrl } from '@/utils/parse'
 import { useTitle } from '@/utils/useTitle'
+import { loadUnseenMail, saveUnseenMail } from '@/utils/mailUnseen'
 import { suggestUsers } from '@/utils/userSuggestions'
 import { NodeLink } from '@/components/NodeLink'
 import { UserSuggestions } from '@/components/UserSuggestions'
@@ -30,22 +33,33 @@ interface Conversation {
 
 const sentAt = (msg: MailMessage) => parseServerDate(msg.timestamp).getTime()
 
+const otherPartyOf = (msg: MailMessage, userId: string | null) =>
+  msg.fromId === userId ? msg.toId : msg.fromId
+
 /**
- * Unread mail that is new to the signed-in user. A message they sent stays unread
- * until the recipient opens it, which is nothing new for the sender.
+ * Mail that is new to the signed-in user: unread, or read only because the server marks
+ * everything at once (`unseen`, see mailUnseen). A message they sent stays unread until
+ * the recipient opens it, which is nothing new for the sender.
  */
-const isNewFor = (msg: MailMessage, userId: string | null) => !msg.read && msg.fromId !== userId
+const isNewFor = (msg: MailMessage, userId: string | null, unseen: ReadonlySet<string>) =>
+  msg.fromId !== userId && (!msg.read || unseen.has(msg.id))
+
+const NO_IDS: ReadonlySet<string> = new Set()
 
 const MailBody = memo(function MailBody({ text }: { text: string }) {
   const html = useMemo(() => sanitizeMailHtml(text), [text])
   return <div className="mail-body" dangerouslySetInnerHTML={{ __html: html }} />
 })
 
-function groupIntoConversations(messages: MailMessage[], userId: string | null): Conversation[] {
+function groupIntoConversations(
+  messages: MailMessage[],
+  userId: string | null,
+  unseen: ReadonlySet<string>
+): Conversation[] {
   const map = new Map<string, MailMessage[]>()
 
   for (const msg of messages) {
-    const otherUserId = msg.fromId === userId ? msg.toId : msg.fromId
+    const otherUserId = otherPartyOf(msg, userId)
     const group = map.get(otherUserId)
     if (group) {
       group.push(msg)
@@ -65,7 +79,7 @@ function groupIntoConversations(messages: MailMessage[], userId: string | null):
       otherUserName,
       lastMessage,
       messages: msgs,
-      hasUnread: msgs.some((m) => isNewFor(m, userId)),
+      hasUnread: msgs.some((m) => isNewFor(m, userId, unseen)),
     })
   }
 
@@ -242,9 +256,14 @@ export function Mail() {
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null)
   const [showNewConversation, setShowNewConversation] = useState(false)
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
+  const [unseen, setUnseen] = useState<ReadonlySet<string>>(loadUnseenMail)
+  // What was new in the open conversation when it was opened: shown as new while it is open
+  const [justOpened, setJustOpened] = useState(NO_IDS)
 
   // Identifies the latest load, so an older response cannot replace a newer one
   const loadIdRef = useRef(0)
+  // Unread mail the server was already asked to mark read
+  const askedToReadRef = useRef(new Set<string>())
 
   /** `quiet` keeps the current view on screen while loading (used after sending). */
   const loadData = useCallback(async (force = false, quiet = false) => {
@@ -293,7 +312,10 @@ export function Mail() {
     return () => window.removeEventListener('menu-nav-reset', handler)
   }, [])
 
-  const conversations = useMemo(() => groupIntoConversations(messages, userId), [messages, userId])
+  const conversations = useMemo(
+    () => groupIntoConversations(messages, userId, unseen),
+    [messages, userId, unseen]
+  )
 
   const activeConversation = useMemo(
     () =>
@@ -302,6 +324,64 @@ export function Mail() {
         : null,
     [conversations, selectedConversation]
   )
+
+  useEffect(() => {
+    setJustOpened(NO_IDS)
+  }, [selectedConversation])
+
+  // Opening a conversation is what reads its mail; looking at the list reads nothing
+  useEffect(() => {
+    if (!activeConversation?.hasUnread) return
+    const openId = activeConversation.otherUserId
+    const isOpen = (msg: MailMessage) => otherPartyOf(msg, userId) === openId
+    const isNew = (msg: MailMessage) => isNewFor(msg, userId, unseen)
+    const ids = (msgs: MailMessage[]) => msgs.map((m) => m.id)
+    const remember = (unseenIds: string[]) => {
+      saveUnseenMail(unseenIds)
+      setUnseen(new Set(unseenIds))
+    }
+
+    const opened = activeConversation.messages.filter(isNew)
+    setJustOpened((prev) =>
+      opened.every((m) => prev.has(m.id)) ? prev : new Set([...prev, ...ids(opened)])
+    )
+    // The server marks all mail read, not this conversation's: the rest stays new here
+    const newElsewhere = ids(messages.filter((m) => isNew(m) && !isOpen(m)))
+    if (unseen.size !== newElsewhere.length || !newElsewhere.every((id) => unseen.has(id))) {
+      remember(newElsewhere)
+    }
+
+    // Ask once per message: asking again if the server left it unread would never end
+    const unread = ids(opened.filter((m) => !m.read)).filter(
+      (id) => !askedToReadRef.current.has(id)
+    )
+    if (unread.length === 0) return
+    unread.forEach((id) => askedToReadRef.current.add(id))
+
+    const known = new Set(ids(messages))
+    // Whatever is still loading was asked for before the mail was read
+    const loadId = ++loadIdRef.current
+    markMailRead()
+      .then((result) => {
+        mailWasRead()
+        // Mail that came in after the list was loaded got marked read as well
+        const arrived = result.messages.filter((m) => m.fromId !== userId && !known.has(m.id))
+        if (arrived.length > 0) {
+          remember([...newElsewhere, ...ids(arrived.filter((m) => !isOpen(m)))])
+          setJustOpened((prev) => new Set([...prev, ...ids(arrived.filter(isOpen))]))
+        }
+        setMessages(result.messages)
+        setAnticsrf(result.anticsrf)
+      })
+      .catch((err) => {
+        // The mail stays unread, and is marked the next time it is loaded
+        unread.forEach((id) => askedToReadRef.current.delete(id))
+        console.error('Failed to mark mail as read:', err)
+      })
+      .finally(() => {
+        if (loadId === loadIdRef.current) setLoading(false)
+      })
+  }, [activeConversation, messages, userId, unseen])
 
   const handleReplySent = useCallback(() => {
     // Pick up the sent message without replacing the conversation by a spinner
@@ -413,7 +493,9 @@ export function Mail() {
                   <NodeLink id={msg.toId} className="mail-to">
                     {msg.toName}
                   </NodeLink>
-                  {isNewFor(msg, userId) && <span className="comment-badge comment-new">NEW</span>}
+                  {(isNewFor(msg, userId, unseen) || justOpened.has(msg.id)) && (
+                    <span className="comment-badge comment-new">NEW</span>
+                  )}
                   <span className="mail-date">{formatTimestamp(msg.timestamp)}</span>
                 </div>
                 <MailBody text={msg.text} />

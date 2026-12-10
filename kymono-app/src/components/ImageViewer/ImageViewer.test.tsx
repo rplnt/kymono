@@ -324,6 +324,63 @@ describe('image viewer', () => {
       expect(indicator()).not.toHaveClass('pulling')
     })
   })
+
+  // The browser's own long-press menu (copy, save) only opens while no touchmove of
+  // the press has been cancelled
+  describe('long press on the viewed image', () => {
+    type Finger = { clientX: number; clientY: number }
+    /** Sends the touch event and tells whether the viewer cancelled it */
+    const touch = async (target: EventTarget, type: string, ...touches: Finger[]) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'touches', { value: touches })
+      await act(async () => {
+        target.dispatchEvent(event)
+      })
+      return event.defaultPrevented
+    }
+    const at = (clientX: number, clientY: number): Finger => ({ clientX, clientY })
+    let shown: HTMLElement
+
+    beforeEach(async () => {
+      await openForum()
+      await userEvent.click(photo())
+      shown = within(viewer() as HTMLElement).getByRole('img')
+    })
+
+    it('leaves a resting finger to the browser', async () => {
+      expect(await touch(shown, 'touchstart', at(100, 100))).toBe(false)
+      // A finger held in place still moves a little
+      expect(await touch(shown, 'touchmove', at(101, 102))).toBe(false)
+      expect(await touch(shown, 'touchmove', at(99, 97))).toBe(false)
+    })
+
+    it('takes over once the finger moves away, for the rest of the gesture', async () => {
+      await touch(shown, 'touchstart', at(100, 100))
+
+      expect(await touch(shown, 'touchmove', at(100, 130))).toBe(true)
+      // Back where it started: it is a drag all the same
+      expect(await touch(shown, 'touchmove', at(100, 101))).toBe(true)
+    })
+
+    it('takes over when a second finger joins', async () => {
+      await touch(shown, 'touchstart', at(100, 100))
+      await touch(shown, 'touchstart', at(100, 100), at(200, 200))
+
+      expect(await touch(shown, 'touchmove', at(100, 100), at(201, 200))).toBe(true)
+      // One finger lifted: still the same gesture
+      expect(await touch(shown, 'touchmove', at(100, 101))).toBe(true)
+    })
+
+    it('starts afresh with the next touch', async () => {
+      await touch(shown, 'touchstart', at(100, 100))
+      await touch(shown, 'touchmove', at(100, 200))
+      await touch(shown, 'touchend')
+
+      await touch(shown, 'touchstart', at(150, 150))
+
+      expect(await touch(shown, 'touchmove', at(151, 151))).toBe(false)
+    })
+  })
 })
 
 describe('image tap setting', () => {

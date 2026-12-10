@@ -20,6 +20,7 @@ export {
   fetchLastKData,
   fetchFriendsSubmissions,
   fetchMailData,
+  markMailRead,
   sendMail,
   submitComment,
   addFriend,
@@ -31,7 +32,7 @@ export {
   sanitizeMailHtml,
 } from './api'
 export type { MailDataResult } from './api'
-export { startMailChecker } from './mailChecker'
+export { startMailChecker, mailWasRead } from './mailChecker'
 export { startRepliesChecker } from './repliesChecker'
 export { buildSearchIndex, searchIndex, truncate } from './search'
 export { hasConfig } from './configStorage'

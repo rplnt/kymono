@@ -24,7 +24,15 @@ const fromMe = (overrides = {}) =>
     ...overrides,
   })
 
+const fromCarol = (overrides = {}) =>
+  fromThem({ mail_from: '4000', mail_from_name: 'carol', ...overrides })
+
 const conversation = (name: string) => screen.getByText(name).closest('.conv-entry') as HTMLElement
+
+// Showing the site's mail node is what makes the server mark mail read
+const MAIL_NODE_PAGE = `/id/${config.mailNodeId}/${config.templates.mail}`
+const backToList = () => userEvent.click(document.querySelector('.conv-back') as HTMLElement)
+const reload = () => userEvent.click(screen.getByTitle('Reload'))
 
 describe('Mail page', () => {
   it('groups messages into conversations, most recent first', async () => {
@@ -61,6 +69,139 @@ describe('Mail page', () => {
     await userEvent.click(conversation('bob'))
     await screen.findByPlaceholderText('Write a message...')
     expect(screen.queryByText('NEW')).not.toBeInTheDocument()
+  })
+
+  it('leaves mail unread until its conversation is opened', async () => {
+    const backend = mockBackend({
+      mail: [fromThem({ mail_id: '1', mail_text: 'unread one', mail_read: 'no' })],
+      mailCount: 1,
+    })
+    renderApp('/mail')
+    await screen.findByText('alice')
+    expect(within(conversation('alice')).getByText('NEW')).toBeInTheDocument()
+    expect(await screen.findByText('1')).toHaveClass('menu-badge')
+    await reload()
+    await screen.findByText('alice')
+
+    expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(0)
+    expect(backend.data.mail[0].mail_read).toBe('no')
+
+    await userEvent.click(conversation('alice'))
+    await waitFor(() => expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1))
+
+    // Read on the server and no longer counted, but still pointed out in the open thread
+    expect(backend.data.mail[0].mail_read).toBe('yes')
+    await waitFor(() => expect(document.querySelector('.menu-badge')).toBeNull())
+    expect(document.title).toBe('Mail | KyMoNo')
+    expect(screen.getByText('NEW')).toBeInTheDocument()
+
+    await backToList()
+    expect(within(conversation('alice')).queryByText('NEW')).not.toBeInTheDocument()
+    expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1)
+  })
+
+  it('does not ask the server to mark anything when the conversation has nothing new', async () => {
+    const backend = mockBackend({
+      mail: [fromThem({ mail_id: '1' }), fromMe({ mail_id: '2', mail_read: 'no' })],
+    })
+    renderApp('/mail/3000')
+    await screen.findByPlaceholderText('Write a message...')
+    await backToList()
+    await userEvent.click(conversation('alice'))
+    await screen.findByPlaceholderText('Write a message...')
+
+    expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(0)
+  })
+
+  it('keeps the other conversations new after the server marked all mail read', async () => {
+    const backend = mockBackend({
+      mail: [
+        fromThem({ mail_id: '1', mail_text: 'from alice', mail_read: 'no' }),
+        fromCarol({ mail_id: '2', mail_text: 'from carol', mail_read: 'no' }),
+      ],
+    })
+    renderApp('/mail')
+    await userEvent.click(await screen.findByText('alice'))
+    await waitFor(() => expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1))
+    expect(backend.data.mail.map((m) => m.mail_read)).toEqual(['yes', 'yes'])
+
+    await backToList()
+    await reload()
+    await screen.findByText('carol')
+    expect(within(conversation('carol')).getByText('NEW')).toBeInTheDocument()
+    expect(within(conversation('alice')).queryByText('NEW')).not.toBeInTheDocument()
+
+    // Opening it is enough: the server has nothing left to mark
+    await userEvent.click(conversation('carol'))
+    expect(await screen.findByText('NEW')).toBeInTheDocument()
+    await backToList()
+    expect(screen.queryByText('NEW')).not.toBeInTheDocument()
+    expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1)
+  })
+
+  it('keeps mail new that arrived elsewhere just before the server marked all read', async () => {
+    const backend = mockBackend({
+      mail: [fromThem({ mail_id: '1', mail_text: 'from alice', mail_read: 'no' })],
+    })
+    renderApp('/mail')
+    await screen.findByText('alice')
+    backend.data.mail.unshift(fromCarol({ mail_id: '2', mail_text: 'from carol', mail_read: 'no' }))
+
+    await userEvent.click(conversation('alice'))
+    await waitFor(() => expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1))
+    await backToList()
+
+    await screen.findByText('carol')
+    expect(within(conversation('carol')).getByText('NEW')).toBeInTheDocument()
+  })
+
+  it('marks mail read that shows up in the open conversation on reload', async () => {
+    const backend = mockBackend({ mail: [fromThem({ mail_id: '1', mail_text: 'first' })] })
+    renderApp('/mail/2000')
+    await screen.findByText('first')
+    backend.data.mail.unshift(fromThem({ mail_id: '2', mail_text: 'second', mail_read: 'no' }))
+
+    await reload()
+
+    expect(await screen.findByText('second')).toBeInTheDocument()
+    await waitFor(() => expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1))
+    expect(backend.data.mail[0].mail_read).toBe('yes')
+  })
+
+  it('does not keep asking when the server leaves the mail unread', async () => {
+    const backend = mockBackend({ mail: [fromThem({ mail_id: '1', mail_read: 'no' })] })
+    const page = () => ({
+      body:
+        jsonScript('kymono.mail', backend.data.mail) +
+        jsonScript('kymono.anticsrf', 'test-anticsrf'),
+    })
+    backend.on(MAIL_NODE_PAGE, page)
+    renderApp('/mail/2000')
+
+    await waitFor(() => expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+
+    expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1)
+    expect(screen.getByText('NEW')).toBeInTheDocument()
+  })
+
+  it('tries again on the next load when marking failed', async () => {
+    const backend = mockBackend({ mail: [fromThem({ mail_id: '1', mail_read: 'no' })] })
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    let failing = true
+    backend.on(MAIL_NODE_PAGE, () => (failing ? { status: 500 } : undefined))
+    renderApp('/mail/2000')
+    await waitFor(() => expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1))
+    await waitFor(() => expect(error).toHaveBeenCalled())
+    expect(screen.getByText('NEW')).toBeInTheDocument()
+
+    failing = false
+    await reload()
+
+    await waitFor(() => expect(backend.data.mail[0].mail_read).toBe('yes'))
+    error.mockRestore()
   })
 
   it('sends a reply with the CSRF token and reloads', async () => {

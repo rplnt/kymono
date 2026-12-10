@@ -23,8 +23,10 @@ login in full.
 
 Writes are accepted without being stored, with one exception: configuring a node (title,
 content, parent) is kept in memory until the server stops, so that the configuration view
-can read its change back. Sending mail answers with a redirect, like the real server does
-on success; giving K answers at random with success or one of the server's refusals, so
+can read its change back, and showing the mail node (`/id/24/<mail template>`, served from
+`html/base/`) marks the saved mail read and ends the random count of new mail, as the real
+server does for the user's mail. Sending mail answers with a redirect, like the real server
+does on success; giving K answers at random with success or one of the server's refusals, so
 the error states can be seen.
 
 ## Proxy mode

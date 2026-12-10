@@ -73,6 +73,33 @@ CONFIGURE_EVENTS = {
     "set_parent": ("new_parent", "node_parent"),
 }
 
+MAIL_NODE = "24"
+MAIL_TEMPLATE = "9301411"
+
+# Mock mode: whether the mail node was shown since the server started. The real server
+# marks all mail to the user read then, and resets the count of new mail.
+MAIL_READ = False
+
+MAIL_JSON = re.compile(r'(<script[^>]*id="kymono\.mail"[^>]*>)([\s\S]*?)(</script>)', re.IGNORECASE)
+
+
+def with_mail_read(html: str) -> str:
+    """The saved mail page with the mail addressed to the user marked read."""
+
+    def patch(match: re.Match[str]) -> str:
+        mails = json.loads(match.group(2))
+        # The page does not say whose mail it is: it is whoever is on every message
+        parties = [{mail["mail_from"], mail["mail_to"]} for mail in mails]
+        owners = set.intersection(*parties) if parties else set()
+        for mail in mails:
+            if len(owners) != 1 or mail["mail_to"] in owners:
+                mail["mail_read"] = "yes"
+        payload = json.dumps(mails, ensure_ascii=False).replace("</", "<\\/")
+        return f"{match.group(1)}\n{payload}\n{match.group(3)}"
+
+    return MAIL_JSON.sub(patch, html)
+
+
 NODE_JSON = re.compile(
     r'(<script[^>]*id="kymono\.(?:node|configure)"[^>]*>)([\s\S]*?)(</script>)', re.IGNORECASE
 )
@@ -195,7 +222,10 @@ async def get_base_template(template_id: str, request: Request) -> Response:
     if not file_path.exists():
         raise HTTPException(status_code=404, detail=f"Template {template_id} not found")
 
-    return HTMLResponse(content=file_path.read_text(encoding="utf-8"))
+    html = file_path.read_text(encoding="utf-8")
+    if template_id == MAIL_TEMPLATE and MAIL_READ:
+        html = with_mail_read(html)
+    return HTMLResponse(content=html)
 
 
 @app.post("/id/9301167/{template_id}")
@@ -218,8 +248,18 @@ async def post_base_template(template_id: str, request: Request) -> Response:
 @app.get("/id/{node_id}/{template_id}")
 async def get_node_template(node_id: str, template_id: str, request: Request) -> Response:
     """Serve HTML for node with specific template."""
+    global MAIL_READ
     if PROXY_MODE:
         return await proxy_request(f"/id/{node_id}/{template_id}")
+
+    # The mail node shown through the app's mail template: the same mail, now read
+    if node_id == MAIL_NODE and template_id == MAIL_TEMPLATE:
+        mail_path = HTML_DIR / "base" / f"{template_id}.html"
+        if not mail_path.exists():
+            raise HTTPException(status_code=404, detail=f"Template {template_id} not found")
+        MAIL_READ = True
+        print("MOCK: /id/24 shown (mail marked read)")
+        return HTMLResponse(content=with_mail_read(mail_path.read_text(encoding="utf-8")))
 
     file_path = HTML_DIR / "nodes" / node_id / f"{template_id}.html"
 
@@ -298,11 +338,11 @@ async def post_node(node_id: str, request: Request) -> Response:
 
 @app.get("/ajax/check_new_mail.php")
 async def check_new_mail(request: Request) -> Response:
-    """Return random new mail count (mock) or proxy to real server."""
+    """Return random new mail count, none once the mail was read (mock), or proxy to real server."""
     if PROXY_MODE:
         return await proxy_request("/ajax/check_new_mail.php")
 
-    count = random.randint(0, 5)
+    count = 0 if MAIL_READ else random.randint(0, 5)
     print(f"MOCK check_new_mail: {count}")
     return PlainTextResponse(str(count))
 

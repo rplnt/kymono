@@ -186,6 +186,15 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
       return { status: 404 }
     }
 
+    // Showing the mail node marks all mail to the user read and resets the count
+    if (method === 'GET' && path === `/id/${config.mailNodeId}/${t.mail}`) {
+      for (const mail of data.mail) {
+        if (mail.mail_to === TEST_USER_ID) mail.mail_read = 'yes'
+      }
+      data.mailCount = 0
+      return { body: jsonScript('kymono.mail', data.mail) + anticsrf }
+    }
+
     const nodeMatch = path.match(/^\/id\/(\d+)(?:\/(\d*))?$/)
     if (nodeMatch) {
       const node = data.nodes[nodeMatch[1]]

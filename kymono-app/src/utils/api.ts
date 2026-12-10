@@ -294,17 +294,33 @@ export interface MailDataResult {
   anticsrf?: string
 }
 
+async function loadMail(url: string): Promise<MailDataResult> {
+  const html = await fetchPage(url)
+  return {
+    messages: requireJson<RawMailMessage[]>(html, 'kymono.mail', 'mail').map(parseMailMessage),
+    anticsrf: extractAnticsrf(html),
+  }
+}
+
+/** Reads the mail without marking any of it read. */
 export function fetchMailData(force = false): Promise<MailDataResult> {
+  return cachedFetch('mail', () => loadMail(templateUrl(config.templates.mail)), force)
+}
+
+/**
+ * Marks all mail addressed to the user as read and resets the count of new mail.
+ *
+ * The server does both when it shows its mail node to the user, whatever the template,
+ * and has nothing finer: single messages or conversations cannot be marked. So this
+ * reads the mail through that node, and resolves with the mail as it is afterwards.
+ */
+export function markMailRead(): Promise<MailDataResult> {
+  // A request that is already running may be one that marks nothing: do not join it
+  inflight.delete('mail')
   return cachedFetch(
     'mail',
-    async () => {
-      const html = await fetchPage(templateUrl(config.templates.mail))
-      return {
-        messages: requireJson<RawMailMessage[]>(html, 'kymono.mail', 'mail').map(parseMailMessage),
-        anticsrf: extractAnticsrf(html),
-      }
-    },
-    force
+    () => loadMail(`${config.apiBase}/id/${config.mailNodeId}/${config.templates.mail}`),
+    true
   )
 }
 
@@ -487,7 +503,7 @@ export async function toggleBookmark(
 }
 
 export async function sendMail(toUserId: string, text: string, anticsrf: string): Promise<void> {
-  const response = await postForm(`${config.apiBase}/id/24`, {
+  const response = await postForm(`${config.apiBase}/id/${config.mailNodeId}`, {
     mail_to: toUserId,
     mail_to_type: 'id',
     mail_text: text,
