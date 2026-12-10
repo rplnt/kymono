@@ -52,10 +52,10 @@ const settingsConfig: ConfigJson = {
           value: d(CONFIG_PATHS.RESPONSIVE_IMAGES),
         },
         {
-          name: 'imageViewer',
-          description: 'Tap images to open in a viewer',
-          type: 'boolean',
-          value: d(CONFIG_PATHS.IMAGE_VIEWER),
+          name: 'imageTap',
+          description: 'Tapping an image opens',
+          type: 'enum',
+          value: ['viewer', 'menu', 'off'],
         },
         {
           name: 'pullToRefresh',

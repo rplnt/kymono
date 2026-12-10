@@ -4,6 +4,7 @@ import type {
   Person,
   LatestReply,
   NodeResponse,
+  NodeComment,
   NodeConfiguration,
   KItem,
   FriendSubmission,
@@ -24,6 +25,7 @@ import {
   parseMailMessage,
 } from './parse'
 import { parseServerDate } from './date'
+import type { FilterQuery } from './nodeFilter'
 import type {
   RawBookmarkCategory,
   RawPeopleItem,
@@ -292,17 +294,33 @@ export interface MailDataResult {
   anticsrf?: string
 }
 
+async function loadMail(url: string): Promise<MailDataResult> {
+  const html = await fetchPage(url)
+  return {
+    messages: requireJson<RawMailMessage[]>(html, 'kymono.mail', 'mail').map(parseMailMessage),
+    anticsrf: extractAnticsrf(html),
+  }
+}
+
+/** Reads the mail without marking any of it read. */
 export function fetchMailData(force = false): Promise<MailDataResult> {
+  return cachedFetch('mail', () => loadMail(templateUrl(config.templates.mail)), force)
+}
+
+/**
+ * Marks all mail addressed to the user as read and resets the count of new mail.
+ *
+ * The server does both when it shows its mail node to the user, whatever the template,
+ * and has nothing finer: single messages or conversations cannot be marked. So this
+ * reads the mail through that node, and resolves with the mail as it is afterwards.
+ */
+export function markMailRead(): Promise<MailDataResult> {
+  // A request that is already running may be one that marks nothing: do not join it
+  inflight.delete('mail')
   return cachedFetch(
     'mail',
-    async () => {
-      const html = await fetchPage(templateUrl(config.templates.mail))
-      return {
-        messages: requireJson<RawMailMessage[]>(html, 'kymono.mail', 'mail').map(parseMailMessage),
-        anticsrf: extractAnticsrf(html),
-      }
-    },
-    force
+    () => loadMail(`${config.apiBase}/id/${config.mailNodeId}/${config.templates.mail}`),
+    true
   )
 }
 
@@ -351,6 +369,42 @@ export function fetchNodeData(nodeId: string, templateId?: string): Promise<Node
   return promise
 }
 
+// What the site's filter form calls the two things the app filters by
+const FILTER_SEARCH_TYPE: Record<FilterQuery['kind'], string> = {
+  text: 'title_content',
+  user: 'user',
+}
+
+/**
+ * The comments under a node that match a filter: all of them at once, from anywhere in
+ * the thread. It is the site's own "filter_by", the node page asked for by form.
+ */
+export async function fetchFilteredChildren(
+  nodeId: string,
+  filter: FilterQuery,
+  anticsrf: string | undefined
+): Promise<NodeComment[]> {
+  const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.node}`, {
+    method: 'POST',
+    body: formBody({
+      template_event: 'filter_by',
+      search_type: FILTER_SEARCH_TYPE[filter.kind],
+      node_content: filter.value,
+      anticsrf,
+    }),
+  })
+  const data = extractJson<RawNodeResponse>(html, 'kymono.node')
+  if (!data) {
+    throw new Error(
+      html.includes(NO_PERMISSION) ? NO_PERMISSION : `Failed to filter node ${nodeId}`
+    )
+  }
+  const lastVisit = data.node.last_visit ? parseServerDate(data.node.last_visit) : undefined
+  // A match whose parent is not a match comes marked as an orphan, as a comment cut off from
+  // its thread is. Here every match is out of its thread, so the mark says nothing.
+  return (data.children || []).map((c) => parseChildJson({ ...c, orphan: 0 }, lastVisit))
+}
+
 /** What the configuration form of a node needs. Never cached: it is edited from. */
 export async function fetchNodeConfiguration(nodeId: string): Promise<NodeConfiguration> {
   const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.configure}`)
@@ -365,22 +419,54 @@ export async function fetchNodeConfiguration(nodeId: string): Promise<NodeConfig
 // Writes
 // ---------------------------------------------------------------------------
 
+/** Adds a child node; `kind` is what tells the server a submission from a friend node. */
+async function addChildNode(
+  parentNodeId: string,
+  title: string,
+  content: string,
+  anticsrf: string,
+  kind: Record<string, string>
+): Promise<Response> {
+  return postForm(`${config.apiBase}/id/${parentNodeId}`, {
+    node_name: title,
+    node_content: content,
+    ...kind,
+    node_parent: parentNodeId,
+    event: 'add',
+    anticsrf,
+  })
+}
+
 export async function submitComment(
   parentNodeId: string,
   title: string,
   content: string,
   anticsrf: string
 ): Promise<void> {
-  const response = await postForm(`${config.apiBase}/id/${parentNodeId}`, {
-    node_name: title,
-    node_content: content,
+  const response = await addChildNode(parentNodeId, title, content, anticsrf, {
     template_id: '4',
-    node_parent: parentNodeId,
-    event: 'add',
-    anticsrf,
   })
   if (!isRedirect(response) && !response.ok) {
     throw new Error(`Failed to submit comment: ${response.status}`)
+  }
+}
+
+/**
+ * Adds the signed-in user as a friend of `userNodeId`. The friend link is a node under
+ * the user's own node, and its content is what shows on their wall.
+ */
+export async function addFriend(
+  userNodeId: string,
+  title: string,
+  content: string,
+  anticsrf: string
+): Promise<void> {
+  const response = await addChildNode(userNodeId, title, content, anticsrf, {
+    template_id: '8',
+    external_link: 'session://friend',
+  })
+  if (!isRedirect(response) && !response.ok) {
+    throw new Error(`Failed to add friend: ${response.status}`)
   }
 }
 
@@ -417,7 +503,7 @@ export async function toggleBookmark(
 }
 
 export async function sendMail(toUserId: string, text: string, anticsrf: string): Promise<void> {
-  const response = await postForm(`${config.apiBase}/id/24`, {
+  const response = await postForm(`${config.apiBase}/id/${config.mailNodeId}`, {
     mail_to: toUserId,
     mail_to_type: 'id',
     mail_text: text,

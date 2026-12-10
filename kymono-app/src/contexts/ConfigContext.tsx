@@ -4,12 +4,13 @@ import { ConfigContext } from './configTypes'
 import type { KymonoConfig } from './configTypes'
 
 import { CONFIG_STORAGE_KEY as STORAGE_KEY } from '@/utils/configStorage'
+import { migrateConfig } from '@/utils/configMigrations'
 
 function loadConfig(): KymonoConfig {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored) {
-      return JSON.parse(stored)
+      return migrateConfig(JSON.parse(stored))
     }
   } catch {
     // Invalid JSON, return empty config

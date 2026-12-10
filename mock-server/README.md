@@ -17,10 +17,16 @@ Serves saved pages from `html/` (not in git):
 A node with a saved configure page (`9352953.html`) gets the `node_permission` of that
 page on its other pages too, so the node page links to the configuration.
 
+Filtering a node's comments (`template_event=filter_by`) answers with the node's saved
+page, keeping the comments that match: the text in the title or content, or the author's
+login in full.
+
 Writes are accepted without being stored, with one exception: configuring a node (title,
 content, parent) is kept in memory until the server stops, so that the configuration view
-can read its change back. Sending mail answers with a redirect, like the real server does
-on success; giving K answers at random with success or one of the server's refusals, so
+can read its change back, and showing the mail node (`/id/24/<mail template>`, served from
+`html/base/`) marks the saved mail read and ends the random count of new mail, as the real
+server does for the user's mail. Sending mail answers with a redirect, like the real server
+does on success; giving K answers at random with success or one of the server's refusals, so
 the error states can be seen.
 
 ## Proxy mode

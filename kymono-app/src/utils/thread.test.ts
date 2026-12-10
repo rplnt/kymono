@@ -1,5 +1,5 @@
 import type { NodeComment } from '@/types'
-import { layoutThread } from './thread'
+import { layoutThread, levelUnder } from './thread'
 
 // Depth is the node vector length: 8 characters per level
 const c = (id: string, level: number, parentId = 'root'): NodeComment =>
@@ -103,5 +103,23 @@ describe('layoutThread', () => {
     expect(layoutThread(thread, none, 2)).toMatchObject({ remainingBatches: 1, nextBatchSize: 2 })
     expect(layoutThread(thread, none, 3)).toMatchObject({ remainingBatches: 0, nextBatchSize: 0 })
     expect(layoutThread(thread, none, 99).rows).toHaveLength(7)
+  })
+})
+
+describe('levelUnder', () => {
+  it('is 0 for an answer to the node and one more with each level below', () => {
+    expect(levelUnder(c('a', 0), 0)).toBe(0)
+    expect(levelUnder(c('a1', 1), 0)).toBe(1)
+    expect(levelUnder(c('deep', 6), 0)).toBe(6)
+  })
+
+  it('counts from the depth of the node', () => {
+    // A node four levels into the site: its own answers have a depth of 40
+    expect(levelUnder({ depth: 40 } as NodeComment, 32)).toBe(0)
+    expect(levelUnder({ depth: 56 } as NodeComment, 32)).toBe(2)
+  })
+
+  it('is never below 0, whatever depth is reported', () => {
+    expect(levelUnder({ depth: 0 } as NodeComment, 32)).toBe(0)
   })
 })

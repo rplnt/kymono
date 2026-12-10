@@ -1,19 +1,46 @@
 import { useState, useRef } from 'react'
 import { submitComment } from '@/utils'
+import { clearReplyDraft, loadReplyDraft, saveReplyDraft } from '@/utils/replyDrafts'
 import { ContentEditor } from '@/components/ContentEditor'
+import type { SuggestedUser } from '@/utils/userSuggestions'
 
 interface ReplyFormProps {
   nodeId: string
   anticsrf: string | undefined
   onSubmitted: () => void
+  /** Text of the submit button */
+  submitLabel?: string
+  /** The write that creates the child node; an ordinary submission unless told otherwise */
+  submit?: (nodeId: string, title: string, content: string, anticsrf: string) => Promise<void>
+  /** Given where users can be tagged in the content: who to offer first as @@name is typed */
+  taggable?: readonly SuggestedUser[]
 }
 
-export function ReplyForm({ nodeId, anticsrf, onSubmitted }: ReplyFormProps) {
-  const [replyTitle, setReplyTitle] = useState('')
-  const [replyContent, setReplyContent] = useState('')
+export function ReplyForm({
+  nodeId,
+  anticsrf,
+  onSubmitted,
+  submitLabel = 'Add',
+  submit = submitComment,
+  taggable,
+}: ReplyFormProps) {
+  // An unsent reply written here earlier (lost to a reload, say) is picked up again
+  const [draft] = useState(() => loadReplyDraft(nodeId))
+  const [replyTitle, setReplyTitle] = useState(draft?.title ?? '')
+  const [replyContent, setReplyContent] = useState(draft?.content ?? '')
   const [replyError, setReplyError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
+
+  const changeTitle = (title: string) => {
+    setReplyTitle(title)
+    saveReplyDraft(nodeId, title, replyContent)
+  }
+
+  const changeContent = (content: string) => {
+    setReplyContent(content)
+    saveReplyDraft(nodeId, replyTitle, content)
+  }
 
   const handleSubmit = async () => {
     if (submittingRef.current) return
@@ -27,9 +54,10 @@ export function ReplyForm({ nodeId, anticsrf, onSubmitted }: ReplyFormProps) {
     setSubmitting(true)
     setReplyError(null)
     try {
-      await submitComment(nodeId, replyTitle, replyContent, anticsrf)
+      await submit(nodeId, replyTitle, replyContent, anticsrf)
       setReplyTitle('')
       setReplyContent('')
+      clearReplyDraft(nodeId)
       await onSubmitted()
     } catch (err) {
       setReplyError(err instanceof Error ? err.message : 'Failed to submit comment')
@@ -46,15 +74,16 @@ export function ReplyForm({ nodeId, anticsrf, onSubmitted }: ReplyFormProps) {
         className="reply-title input-surface"
         placeholder="Title"
         value={replyTitle}
-        onChange={(e) => setReplyTitle(e.target.value)}
+        onChange={(e) => changeTitle(e.target.value)}
         disabled={submitting}
         autoComplete="off"
         autoCorrect="off"
       />
       <ContentEditor
         value={replyContent}
-        onChange={setReplyContent}
+        onChange={changeContent}
         disabled={submitting}
+        taggable={taggable}
         notice={replyError && <p className="reply-error">{replyError}</p>}
       >
         <button
@@ -62,7 +91,7 @@ export function ReplyForm({ nodeId, anticsrf, onSubmitted }: ReplyFormProps) {
           disabled={submitting || !replyContent.trim()}
           onClick={handleSubmit}
         >
-          {submitting ? 'Submitting...' : 'Add'}
+          {submitting ? 'Submitting...' : submitLabel}
         </button>
       </ContentEditor>
     </div>

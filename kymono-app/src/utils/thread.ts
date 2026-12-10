@@ -3,6 +3,14 @@ import type { NodeComment } from '@/types'
 /** The server reports depth as the node vector length: 8 characters per level. */
 const DEPTH_PER_LEVEL = 8
 
+/**
+ * How many levels below the top of a node's thread a comment is: 0 for an answer to the
+ * node itself. For where the comments around it do not tell, as among the matches of a filter.
+ */
+export function levelUnder(comment: NodeComment, nodeDepth: number): number {
+  return Math.max(0, Math.floor((comment.depth - nodeDepth) / DEPTH_PER_LEVEL) - 1)
+}
+
 export type CollapseState = 'body' | 'subtree'
 
 export interface ThreadRow {

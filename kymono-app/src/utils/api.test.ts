@@ -4,6 +4,7 @@ import { nodeResponse, rawKItems, rawMail, rawPerson, rawSubmission } from '@/te
 import { config } from '@/config'
 import {
   fetchBookmarksData,
+  fetchFilteredChildren,
   fetchFriendsSubmissions,
   fetchKData,
   fetchMailData,
@@ -93,6 +94,61 @@ describe('fetchNodeData', () => {
   it('reports missing permissions distinctly', async () => {
     mockBackend()
     await expect(fetchNodeData('999')).rejects.toThrow("don't have permissions")
+  })
+})
+
+describe('fetchFilteredChildren', () => {
+  const nodePath = `/id/500/${config.templates.node}`
+  const thread = () =>
+    nodeResponse({}, [
+      { node_name: 'studded tyres?', node_content: 'worth it?', login: 'zuzka' },
+      { node_name: 'lights', node_content: 'charge them', login: 'kapor' },
+      { node_name: 're: lights', node_content: 'like winter Tyres', login: 'zuz' },
+    ])
+
+  it('asks the node for the children with a text in their title or content', async () => {
+    const backend = mockBackend({ nodes: { '500': thread() } })
+
+    const matches = await fetchFilteredChildren(
+      '500',
+      { kind: 'text', value: 'tyres' },
+      'test-anticsrf'
+    )
+
+    expect(matches.map((c) => c.name)).toEqual(['studded tyres?', 're: lights'])
+    expect(backend.posts(nodePath).map((r) => r.form)).toEqual([
+      {
+        template_event: 'filter_by',
+        search_type: 'title_content',
+        node_content: 'tyres',
+        anticsrf: 'test-anticsrf',
+      },
+    ])
+  })
+
+  it('asks for the children written by a user', async () => {
+    const backend = mockBackend({ nodes: { '500': thread() } })
+
+    const matches = await fetchFilteredChildren(
+      '500',
+      { kind: 'user', value: 'zuzka' },
+      'test-anticsrf'
+    )
+
+    expect(matches.map((c) => c.owner)).toEqual(['zuzka'])
+    expect(backend.posts(nodePath)[0].form).toMatchObject({
+      search_type: 'user',
+      node_content: 'zuzka',
+    })
+  })
+
+  it('fails when the answer is not the node', async () => {
+    const backend = mockBackend({ nodes: { '500': thread() } })
+    backend.on(nodePath, () => ({ body: '<html>prihlas sa</html>' }))
+
+    await expect(
+      fetchFilteredChildren('500', { kind: 'text', value: 'tyres' }, 'test-anticsrf')
+    ).rejects.toThrow('Failed to filter node 500')
   })
 })
 

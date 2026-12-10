@@ -83,6 +83,18 @@ describe('side panel', () => {
     expect(screen.getByText(/show older \(1\)/)).toBeInTheDocument()
   })
 
+  it('lists no reply as new when all of them were shown before', async () => {
+    // the mark left by the previous opening: the newest reply's own timestamp
+    localStorage.setItem(SIDEBAR_LOADED_KEY, '2026-03-08 12:00:00')
+    mockBackend({ replies })
+    renderApp('/home')
+
+    await openSidebar()
+
+    expect(await screen.findByText(/show older \(3\)/)).toBeInTheDocument()
+    expect(screen.queryByText('newest reply')).not.toBeInTheDocument()
+  })
+
   it('shows replies and people on every page that is not a node', async () => {
     mockBackend({ replies, people: [rawPerson({ login: 'buddy', friend: true })] })
     renderApp('/starred')
@@ -287,5 +299,128 @@ describe('configure link', () => {
 
     expect(screen.getByText('book')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'configure' })).not.toBeInTheDocument()
+  })
+})
+
+describe('user links', () => {
+  const openNode = async (node: Parameters<typeof nodeResponse>[0]) => {
+    mockBackend({
+      nodes: { '3000': nodeResponse({ node_id: '3000', node_name: 'alice', ...node }) },
+    })
+    renderApp('/id/3000')
+    await screen.findByRole('heading', { name: 'alice' })
+    await openSidebar()
+  }
+
+  it("link a user's lists on the site, each in a new tab", async () => {
+    await openNode({ external_link: 'session://user', template_id: '7' })
+
+    const links = Array.from(document.querySelectorAll('.sidebar-user-links a'))
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['movement', 'https://kyberia.sk/id/3000/1911535'],
+      ['forums', 'https://kyberia.sk/id/3000/1761254'],
+      ['submissions', 'https://kyberia.sk/id/3000/1573668'],
+      ['articles', 'https://kyberia.sk/id/3000/1773535'],
+      ['blogs', 'https://kyberia.sk/id/3000/1757556'],
+      ['datas', 'https://kyberia.sk/id/3000/1757626'],
+      ['K', 'https://kyberia.sk/id/3000/1752584'],
+    ])
+    links.forEach((a) => expect(a).toHaveAttribute('target', '_blank'))
+  })
+
+  it('come after the links every node has', async () => {
+    await openNode({ external_link: 'session://user', template_id: '7' })
+
+    const nodeLinks = document.querySelector('.sidebar-node-links') as Element
+    const userLinks = document.querySelector('.sidebar-user-links') as Element
+    expect(nodeLinks.compareDocumentPosition(userLinks) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    )
+  })
+
+  it('are not shown for a node that is not a user', async () => {
+    await openNode({ template_id: '3' })
+
+    expect(screen.getByText('book')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'movement' })).not.toBeInTheDocument()
+  })
+})
+
+describe('node links', () => {
+  const openNode = async (node: Parameters<typeof nodeResponse>[0]) => {
+    mockBackend({
+      nodes: { '500': nodeResponse({ node_id: '500', node_name: 'Some forum', ...node }) },
+    })
+    renderApp('/id/500')
+    await screen.findByRole('heading', { name: 'Some forum' })
+    await openSidebar()
+  }
+  const rows = () =>
+    Array.from(document.querySelectorAll('.sidebar-node-links .sidebar-links-row')).map(
+      (row) => row.textContent
+    )
+  const links = () =>
+    Array.from(document.querySelectorAll('.sidebar-node-links a')).map((a) => [
+      a.textContent,
+      a.getAttribute('href'),
+      a.getAttribute('target'),
+    ])
+
+  it("link the node's lists on the site, each in a new tab", async () => {
+    await openNode({ node_children_count: '2' })
+
+    expect(rows()).toEqual(['stats|by_visit|by_K', 'K|my_K|given_K', 'commanders', 'polls'])
+    expect(links()).toEqual([
+      ['stats', 'https://kyberia.sk/id/500/1961037', '_blank'],
+      ['by_visit', 'https://kyberia.sk/id/500/748131', '_blank'],
+      ['by_K', 'https://kyberia.sk/id/500/1908499', '_blank'],
+      ['K', 'https://kyberia.sk/id/500/15', '_blank'],
+      ['my_K', 'https://kyberia.sk/id/500/1730933', '_blank'],
+      ['given_K', 'https://kyberia.sk/id/500/1760498', '_blank'],
+      ['commanders', 'https://kyberia.sk/id/500/2224463', '_blank'],
+      ['polls', 'https://kyberia.sk/id/500/1549314', '_blank'],
+    ])
+  })
+
+  it('leave out the K lists for a node without children, as the site does', async () => {
+    await openNode({ node_children_count: '0' })
+
+    expect(rows()).toEqual(['stats|by_visit|by_K', 'commanders', 'polls'])
+  })
+})
+
+describe('search link', () => {
+  it("opens the site's search in a new tab, from the bottom of the Home sidebar", async () => {
+    mockBackend({ replies })
+    renderApp('/home')
+    await openSidebar()
+
+    const link = screen.getByRole('link', { name: /Search/ })
+    expect(link).toHaveAttribute('href', 'https://kyberia.sk/id/25')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link.closest('.side-panel-footer')).not.toBeNull()
+  })
+
+  it('carries the same kind of icon as the settings link', async () => {
+    mockBackend({ replies })
+    renderApp('/home')
+    await openSidebar()
+
+    for (const name of [/Search/, /Settings/]) {
+      const icon = screen.getByRole('link', { name }).querySelector('svg')
+      expect(icon).toHaveClass('side-panel-link-icon')
+    }
+  })
+
+  it('is left out of the sidebar of a node', async () => {
+    mockBackend({
+      nodes: { '500': nodeResponse({ node_id: '500', node_name: 'Some forum' }) },
+    })
+    renderApp('/id/500')
+    await screen.findByRole('heading', { name: 'Some forum' })
+    await openSidebar()
+
+    expect(screen.getByText('book')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Search/ })).not.toBeInTheDocument()
   })
 })

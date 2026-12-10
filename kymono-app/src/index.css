@@ -7,6 +7,8 @@
   --color-bg-elevated: #111111;
   --color-bg-surface: #1a1a1a;
   --color-bg-menu: #0d0d0d;
+  /* Behind the header of a node or a comment: barely off the page, so that it is no bar */
+  --color-bg-header: #0c0c0c;
 
   --color-phosphor: #6dae42;
   --color-phosphor-bright: #8fd460;
@@ -14,8 +16,18 @@
   --color-phosphor-glow: rgba(109, 174, 66, 0.15);
 
   --color-text-primary: #e0e0e0;
+  /* The title of a node in the header of a comment: below its author, above the rest */
+  --color-text-title: #bdbdbd;
   --color-text-secondary: #888888;
   --color-text-muted: #555555;
+
+  /* The line down the side of a comment, and the dashes under a collapsed header (lighter:
+     dashes cover half the length) */
+  --color-line: #333333;
+  --color-line-dashed: #444444;
+  /* Around a button, a field or a box that is to stand out only a little */
+  --color-border-soft: #444444;
+  --color-border-soft-active: #777777;
 
   --color-error: #d44;
   --color-error-dim: rgba(221, 68, 68, 0.7);
@@ -49,6 +61,10 @@
   --space-8: 32px;
   --space-10: 40px;
   --space-12: 48px;
+
+  /* Corners: barely rounded. On a button or a field it takes `#root` in the selector, to
+     outweigh the reset of form elements below. */
+  --radius-soft: 4px;
 
   /* Layout */
   --menu-height: 56px;
@@ -97,6 +113,25 @@
   color: var(--color-text-primary);
   -webkit-user-select: text;
   user-select: text;
+}
+
+/* The clear button of a search field, in the theme's colours instead of the browser's blue */
+input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-left: var(--space-2);
+  background-color: var(--color-text-secondary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  cursor: pointer;
+}
+
+input[type='search']::-webkit-search-cancel-button:hover {
+  background-color: var(--color-phosphor);
 }
 
 html {
@@ -554,18 +589,22 @@ a {
   min-width: 120px;
   padding: var(--space-2) var(--space-3);
   background: var(--color-bg);
-  border: 1px solid var(--color-phosphor-dim);
+  border: 1px solid var(--color-border-soft);
   color: var(--color-text-primary);
   font-family: var(--font-family);
   font-size: var(--font-size-sm);
   transition: all var(--transition-fast);
 }
 
+#root .setting-input,
+#root .setting-select {
+  border-radius: var(--radius-soft);
+}
+
 .setting-input:focus,
 .setting-select:focus {
   outline: none;
-  border-color: var(--color-phosphor);
-  box-shadow: var(--shadow-glow);
+  border-color: var(--color-border-soft-active);
 }
 
 .setting-select {
@@ -649,8 +688,13 @@ a {
   transition: all var(--transition-fast);
 }
 
+#root .setting-order-btn,
+#root .btn-reset-config {
+  border-radius: var(--radius-soft);
+}
+
 .setting-order-btn:hover:not(:disabled) {
-  border-color: var(--color-phosphor);
+  border-color: var(--color-border-soft-active);
   color: var(--color-phosphor);
 }
 
@@ -846,7 +890,7 @@ a {
 .module-retry,
 .btn-retry {
   background: transparent;
-  border: 1px solid var(--color-phosphor-dim);
+  border: 1px solid var(--color-border-soft);
   color: var(--color-phosphor);
   padding: var(--space-1) var(--space-3);
   font-family: var(--font-family);
@@ -855,10 +899,15 @@ a {
   transition: all var(--transition-fast);
 }
 
+#root .module-retry,
+#root .btn-retry {
+  border-radius: var(--radius-soft);
+}
+
 .module-retry:hover,
 .btn-retry:hover {
   background: var(--color-bg-elevated);
-  border-color: var(--color-phosphor);
+  border-color: var(--color-border-soft-active);
 }
 
 .btn-show-more {
@@ -980,12 +1029,20 @@ a {
 }
 
 .side-panel-link {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   color: var(--color-text-secondary);
   text-decoration: none;
   font-size: var(--font-size-sm);
   transition: all var(--transition-fast);
+}
+
+.side-panel-link-icon {
+  flex: none;
+  width: 1.3em;
+  height: 1.3em;
 }
 
 .side-panel-link:hover {
@@ -1092,6 +1149,33 @@ a {
 .sidebar-book-btn:disabled {
   cursor: default;
   opacity: 0.5;
+}
+
+/* Links to the site's own views of the node, one row per group */
+.sidebar-links {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+  font-size: var(--font-size-sm);
+}
+
+.sidebar-links a {
+  border-bottom: 1px solid transparent;
+  color: var(--color-text-primary);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.sidebar-links a:hover {
+  color: var(--color-phosphor-bright);
+  border-bottom-color: var(--color-phosphor-dim);
+}
+
+.sidebar-links-sep {
+  color: var(--color-text-muted);
+  padding: 0 var(--space-1);
 }
 
 .side-panel-node .node-ancestors-label {
@@ -1425,6 +1509,11 @@ a {
   font-size: var(--font-size-sm);
 }
 
+#root .input-surface,
+#root .input-bordered {
+  border-radius: var(--radius-soft);
+}
+
 .input-surface:focus {
   outline: none;
   border-color: var(--color-text-muted);
@@ -1441,7 +1530,7 @@ a {
 
 .input-bordered:focus {
   outline: none;
-  border-color: var(--color-phosphor-dim);
+  border-color: var(--color-border-soft-active);
 }
 
 /* ============================================================
@@ -1487,7 +1576,10 @@ a {
   flex-direction: column;
   gap: 2px;
   padding: var(--space-2) var(--space-3);
-  background: var(--color-bg-surface);
+  background: var(--color-bg-header);
+  /* Shown once collapsed; there all along, so that the header keeps its height */
+  border-bottom: 1px dashed transparent;
+  border-radius: 4px 4px 0 0;
   cursor: pointer;
   user-select: none;
   transition: background var(--transition-fast);
@@ -1498,15 +1590,33 @@ a {
 }
 
 .node-header.collapsed {
-  border-bottom: 1px dashed var(--color-phosphor-dim);
+  border-bottom-color: var(--color-line-dashed);
 }
 
+/* Tall enough for its buttons to be hit, and they stand apart from each other */
 .node-parent-ref {
   display: flex;
   align-items: center;
+  min-height: 36px;
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
-  margin-bottom: var(--space-1);
+}
+
+.node-parent-ref .node-filter-btn,
+.node-parent-ref .star-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  /* Not `height`: the reset of form elements under #root sets that */
+  min-height: 36px;
+  font-size: 1.15rem;
+}
+
+/* The star itself stays at the edge of the row */
+.node-parent-ref .star-btn {
+  margin-right: -11px;
 }
 
 .node-parent-ref .node-parent-link {
@@ -1656,7 +1766,8 @@ a {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  overflow: hidden;
+  /* Only sideways: the users offered under the content reach below the form */
+  overflow-x: clip;
 }
 
 .reply-title {
@@ -1695,8 +1806,13 @@ a {
   box-sizing: border-box;
 }
 
+#root .reply-toolbar-btn,
+#root .reply-submit {
+  border-radius: var(--radius-soft);
+}
+
 .reply-toolbar-btn:hover:not(:disabled) {
-  border-color: var(--color-phosphor);
+  border-color: var(--color-border-soft-active);
   color: var(--color-phosphor);
 }
 
@@ -1717,7 +1833,7 @@ a {
 }
 
 .reply-submit:hover:not(:disabled) {
-  border-color: var(--color-phosphor);
+  border-color: var(--color-border-soft-active);
   color: var(--color-phosphor);
 }
 
@@ -1795,6 +1911,7 @@ a {
 .insert-modal {
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-text-muted);
+  border-radius: var(--radius-soft);
   padding: var(--space-4);
   min-width: 300px;
   max-width: 90vw;
@@ -1827,18 +1944,54 @@ a {
 }
 
 .comment-header {
+  position: relative;
   display: flex;
   gap: var(--space-2);
   align-items: center;
   padding: 0 var(--space-2);
-  background: var(--color-bg-surface);
-  border-left: 2px solid var(--color-phosphor-dim);
+  background: var(--color-bg-header);
+  border-left: 1px solid var(--color-line);
+  /* Shown once collapsed; there all along, so that the header keeps its height */
+  border-bottom: 1px dashed transparent;
+  border-radius: 0 4px 0 0;
   cursor: pointer;
+}
+
+.comment.collapsed .comment-header {
+  border-bottom-color: var(--color-line-dashed);
+}
+
+/* Says that the header collapses its comment: a triangle at the end of the first line (where
+   there is room nearly always), down while the text shows and to the side once collapsed */
+.comment-header.collapsible::after {
+  content: '';
+  position: absolute;
+  /* Half way down the first line, whatever the font size */
+  top: calc(var(--font-size-sm) * 0.75 - 5px);
+  right: var(--space-2);
+  width: 10px;
+  height: 10px;
+  background: #707070;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 2.5h8L5 8.5z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 2.5h8L5 8.5z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.comment.collapsed .comment-header.collapsible::after {
+  transform: rotate(-90deg);
+  background: #a0a0a0;
+}
+
+/* A margin, not padding: what does not fit in the line is cut off at its padding edge, and
+   would run under the triangle */
+.comment-header.collapsible .comment-meta-line:first-child {
+  margin-right: var(--space-4);
 }
 
 .comment-body {
   padding: var(--space-1) var(--space-2);
-  border-left: 2px solid var(--color-phosphor-dim);
+  border-left: 1px solid var(--color-line);
   -webkit-user-select: text;
   user-select: text;
 }
@@ -1846,7 +1999,7 @@ a {
 .comment-avatar {
   width: 32px;
   height: 32px;
-  border-radius: 2px;
+  border-radius: 4px;
   cursor: pointer;
   flex-shrink: 0;
   background: var(--color-bg-surface);
@@ -1894,9 +2047,10 @@ a {
 }
 
 .comment-title {
-  color: var(--color-text-primary);
+  color: var(--color-text-title);
+  /* A little heavier. Not by `font-weight`: Verdana has nothing between regular and bold. */
+  -webkit-text-stroke: 0.3px;
   text-decoration: none;
-  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -1907,7 +2061,7 @@ a {
 }
 
 .comment-title:hover {
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
 }
 
 .comment-date {
@@ -1954,6 +2108,12 @@ a {
   cursor: pointer;
 }
 
+/* Images that open a menu of actions when tapped (those inside a link too) */
+.image-menu-images .comment-content img,
+.image-menu-images .node-content img {
+  cursor: pointer;
+}
+
 /* Image viewer */
 .image-viewer {
   position: fixed;
@@ -1982,6 +2142,137 @@ a {
 .image-viewer img.image-viewer-unsized {
   max-width: 100%;
   max-height: 100%;
+}
+
+/* Where the viewed image comes from, and what can be done with it */
+.image-viewer-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  padding-bottom: max(var(--space-2), env(safe-area-inset-bottom));
+  background: rgba(0, 0, 0, 0.75);
+  font-size: var(--font-size-sm);
+  cursor: default;
+}
+
+.image-viewer-url {
+  /* Takes what the buttons leave; the host at its start stays readable */
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.image-viewer-action {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  background: transparent;
+  border: 1px solid var(--color-border-soft);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+#root .image-viewer-action {
+  border-radius: var(--radius-soft);
+}
+
+.image-viewer-action:active {
+  border-color: var(--color-border-soft-active);
+  color: var(--color-phosphor-bright);
+}
+
+/* Menu of actions for a tapped image, opened where the tap was */
+.image-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background-color: rgba(0, 0, 0, 0.4);
+  /* Nothing underneath scrolls or reacts while the menu is open */
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+.image-menu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 14rem;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  background: var(--color-bg-menu);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-soft);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.8);
+  font-size: var(--font-size-sm);
+}
+
+.image-menu-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  border-top: 1px solid var(--color-bg-surface);
+  font-size: var(--font-size-xs);
+}
+
+.image-menu-head:first-child {
+  border-top: none;
+}
+
+.image-menu-kind {
+  color: var(--color-phosphor);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.image-menu-url {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.image-menu-item {
+  display: block;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  background: transparent;
+  border: none;
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.image-menu-item:focus-visible,
+.image-menu-item:active {
+  outline: none;
+  background: var(--color-bg-surface);
+  color: var(--color-phosphor-bright);
+}
+
+@media (hover: hover) {
+  .image-viewer-action:hover {
+    border-color: var(--color-border-soft-active);
+    color: var(--color-phosphor-bright);
+  }
+
+  .image-menu-item:hover {
+    background: var(--color-bg-surface);
+    color: var(--color-phosphor-bright);
+  }
 }
 
 .comment-content a {
@@ -2043,9 +2334,36 @@ a {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   padding: var(--space-1) var(--space-2);
-  background: var(--color-bg-surface);
-  border-left: 2px solid var(--color-phosphor-dim);
+  background: var(--color-bg-header);
+  border-left: 1px solid var(--color-line);
+  border-radius: 0 4px 4px 0;
   margin-bottom: var(--space-2);
+}
+
+/* A user's wall: posts stand alone, there is nothing to collapse */
+.wall-post .comment-header {
+  cursor: default;
+}
+
+.wall-post-replies {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.wall-post-replies:hover {
+  color: var(--color-text-primary);
+}
+
+.user-wall {
+  margin-bottom: var(--space-4);
+}
+
+/* Where the profile ends and the wall begins */
+.user-wall-divider {
+  margin: 0 0 var(--space-4);
+  border: none;
+  border-top: 1px solid var(--color-phosphor-dim);
 }
 
 .comment-changed {
@@ -2061,16 +2379,20 @@ a {
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
   background: var(--color-bg);
-  border: 1px solid var(--color-phosphor-dim);
+  border: 1px solid var(--color-border-soft);
   color: var(--color-text-primary);
   font-family: inherit;
   font-size: var(--font-size-sm);
   box-sizing: border-box;
 }
 
+#root .child-filter {
+  border-radius: var(--radius-soft);
+}
+
 .child-filter:focus {
   outline: none;
-  border-color: var(--color-phosphor-dim);
+  border-color: var(--color-border-soft-active);
 }
 
 /* Node child list (template 2 / nodeshell) */
@@ -2157,7 +2479,6 @@ a {
 .k-parent-ref {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
-  margin-left: var(--space-2);
   overflow: hidden;
   text-overflow: ellipsis;
   flex-shrink: 1;
@@ -2371,6 +2692,10 @@ a {
   padding-left: 36px;
   margin-top: 2px;
   line-height: var(--line-height-normal);
+  /* A long address would otherwise widen the whole page */
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .mail-body a {
@@ -2491,15 +2816,19 @@ a {
 
 .btn-action {
   background: none;
-  border: 1px solid var(--color-phosphor-dim);
+  border: 1px solid var(--color-border-soft);
   color: var(--color-phosphor);
   font-size: var(--font-size-xs);
   padding: var(--space-1) var(--space-3);
   cursor: pointer;
 }
 
+#root .btn-action {
+  border-radius: var(--radius-soft);
+}
+
 .btn-action:hover:not(:disabled) {
-  border-color: var(--color-phosphor);
+  border-color: var(--color-border-soft-active);
   background: var(--color-phosphor-glow);
 }
 
@@ -2523,12 +2852,18 @@ a {
   flex: 1;
 }
 
-.new-conv-results {
+.new-conv-search .user-suggestion-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+/* Users offered for what is typed into a field */
+.user-suggestions {
   display: flex;
   flex-direction: column;
 }
 
-.new-conv-result {
+.user-suggestion {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -2537,17 +2872,58 @@ a {
   border-bottom: 1px solid var(--color-bg-surface);
 }
 
-.new-conv-result:hover {
+.user-suggestion:hover {
   background: var(--color-bg-surface);
 }
 
-.new-conv-result-active {
+.user-suggestion-active,
+.user-suggestion-active:hover {
   background: var(--color-phosphor-glow);
 }
 
-.new-conv-result-label {
+.user-suggestion-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.user-suggestion-label {
   color: var(--color-text-primary);
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A field with the users offered right under it, over whatever follows */
+.user-suggestions-anchor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.user-suggestions-floating {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  width: 100%;
+  max-width: 320px;
+  overflow: hidden;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-text-muted);
+  border-radius: var(--radius-soft);
+  font-size: var(--font-size-sm);
+}
+
+.user-suggestions-floating .user-suggestion {
+  padding: var(--space-1) var(--space-2);
+}
+
+.user-suggestions-floating .user-suggestion:last-child {
+  border-bottom: none;
 }
 
 .new-conv-empty {
@@ -2563,7 +2939,8 @@ a {
   align-self: center;
   flex-shrink: 0;
   padding: 0 var(--space-3) 0 var(--space-5);
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-xl);
+  line-height: 1;
   color: var(--color-text-muted);
   text-decoration: none;
   opacity: 0.65;
@@ -2674,6 +3051,263 @@ a {
 
 .hide-mood small.mood {
   display: none;
+}
+
+/* ============================================================
+   Node filter
+   ============================================================ */
+.node-filter-btn {
+  background: none;
+  border: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  padding: 0;
+  margin-left: auto;
+  margin-right: var(--space-2);
+  transition: color var(--transition-fast);
+}
+
+.node-filter-btn:hover {
+  color: var(--color-phosphor);
+}
+
+.node-filter-btn.active {
+  color: var(--color-phosphor-bright);
+}
+
+.node-filter-btn + .star-btn {
+  margin-left: 0;
+}
+
+/* Asks what to filter by: a bar right under the menu, as wide as a phone allows, so that
+   the keyboard and the users offered both have room below it */
+.filter-modal-backdrop {
+  align-items: flex-start;
+  padding: calc(var(--menu-height) + var(--space-3)) var(--content-padding) 0;
+}
+
+.filter-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 440px;
+  padding: var(--space-3);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-soft);
+}
+
+.filter-modal-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.filter-modal-node {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+/* Small as the text is, a finger has more to hit */
+.filter-modal-cancel {
+  margin: calc(-1 * var(--space-2));
+  padding: var(--space-2);
+}
+
+/* The field and its button are one piece. Their text takes its size from here, and is
+   not smaller: a phone zooms into a field with smaller text. */
+.filter-modal-row {
+  display: flex;
+  font-size: var(--font-size-base);
+}
+
+.filter-modal-input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-soft);
+  border-right: none;
+  font-family: inherit;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+#root .filter-modal-input {
+  border-radius: var(--radius-soft) 0 0 var(--radius-soft);
+}
+
+.filter-modal-input:focus {
+  outline: none;
+}
+
+.filter-modal-submit {
+  flex: none;
+  padding: 0 var(--space-4);
+  background: var(--color-phosphor-glow);
+  border: 1px solid var(--color-border-soft);
+  color: var(--color-phosphor-bright);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+#root .filter-modal-submit {
+  border-radius: 0 var(--radius-soft) var(--radius-soft) 0;
+}
+
+/* With users offered under them, the two are square at the bottom: the list ends the piece */
+#root .filter-modal-row:has(+ .user-suggestions) .filter-modal-input {
+  border-bottom-left-radius: 0;
+}
+
+#root .filter-modal-row:has(+ .user-suggestions) .filter-modal-submit {
+  border-bottom-right-radius: 0;
+}
+
+.filter-modal-submit:hover:not(:disabled) {
+  border-color: var(--color-phosphor-dim);
+  background: var(--color-phosphor-dim);
+  color: var(--color-bg);
+}
+
+.filter-modal-submit:focus-visible {
+  outline: 1px solid var(--color-phosphor-bright);
+  outline-offset: 1px;
+}
+
+.filter-modal-submit:disabled {
+  background: none;
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+/* The users offered hang from the field, inside the bar: it grows to hold them */
+.filter-modal .user-suggestions {
+  margin-top: calc(-1 * var(--space-2));
+  overflow: hidden;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-soft);
+  border-top: none;
+  border-radius: 0 0 var(--radius-soft) var(--radius-soft);
+  font-size: var(--font-size-sm);
+}
+
+.filter-modal .user-suggestion {
+  padding: var(--space-1) var(--space-3);
+}
+
+.filter-modal .user-suggestion:last-child {
+  border-bottom: none;
+}
+
+.filter-modal-hint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.filter-modal-hint .on {
+  color: var(--color-text-primary);
+}
+
+/* What the comments are filtered by, above the matches */
+.filter-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
+  border-bottom: 1px dashed var(--color-phosphor-dim);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.filter-count {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.filter-what {
+  min-width: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* The term opens the filter again */
+.filter-term {
+  border-bottom: 1px dotted var(--color-text-secondary);
+}
+
+.filter-what:hover .filter-term {
+  color: var(--color-phosphor);
+  border-bottom-color: var(--color-phosphor);
+}
+
+/* The order the matches are in: a tap moves on to the next one */
+.filter-sort {
+  white-space: nowrap;
+}
+
+.filter-sort:hover .filter-term {
+  color: var(--color-phosphor);
+  border-bottom-color: var(--color-phosphor);
+}
+
+.filter-clear {
+  margin-left: auto;
+}
+
+/* Narrows the matches down as it is typed into: a row of its own under the line */
+.filter-status .filter-narrow {
+  flex: 1 0 100%;
+  margin-bottom: 0;
+}
+
+/* The matches have nothing to do with each other: a line keeps them apart */
+.filter-matches > .comment + .comment {
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--color-text-muted);
+}
+
+/* A comment shown out of its thread: a bar for each level it is below the top, beside the
+   border every comment has. Borders, as that one is, so that they are drawn like it. */
+.comment-depth {
+  display: flex;
+}
+
+.comment-depth-bar {
+  flex: none;
+  margin-right: 3px;
+  border-left: 1px solid var(--color-line);
+}
+
+.comment-depth-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.filter-empty {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-style: italic;
+  padding: var(--space-4) 0;
+}
+
+.comment mark {
+  background: var(--color-phosphor-dim);
+  color: #fff;
+  padding: 0 1px;
 }
 
 /* Star button */

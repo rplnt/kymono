@@ -1,5 +1,8 @@
 import { useState, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { useUserSuggestions } from '@/utils/useUserSuggestions'
+import type { SuggestedUser } from '@/utils/userSuggestions'
+import { UserSuggestions } from '@/components/UserSuggestions'
 
 interface ContentEditorProps {
   value: string
@@ -9,9 +12,16 @@ interface ContentEditorProps {
   rows?: number
   /** Shown between the text and the row of buttons */
   notice?: ReactNode
+  /**
+   * Given where a user can be tagged in the text: users are then offered while one is
+   * typed as @@name, these (the ones at hand, such as who wrote in the node) first
+   */
+  taggable?: readonly SuggestedUser[]
   /** The buttons that apply the text, shown in front of the toolbar */
   children: ReactNode
 }
+
+const NO_USERS: SuggestedUser[] = []
 
 /** The text field for node content, with a toolbar that inserts links and images. */
 export function ContentEditor({
@@ -21,9 +31,17 @@ export function ContentEditor({
   id,
   rows = 4,
   notice,
+  taggable,
   children,
 }: ContentEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const { suggestions, active, pick, fieldProps } = useUserSuggestions({
+    field: textareaRef,
+    value,
+    onChange,
+    users: taggable ?? NO_USERS,
+    enabled: taggable !== undefined,
+  })
   const cursorPosRef = useRef<number | null>(null)
   const [insertModal, setInsertModal] = useState<'link' | 'image' | null>(null)
   const [modalUrl, setModalUrl] = useState('')
@@ -53,18 +71,21 @@ export function ContentEditor({
 
   return (
     <>
-      <textarea
-        ref={textareaRef}
-        id={id}
-        className="reply-content input-surface"
-        placeholder="Content"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        rows={rows}
-        disabled={disabled}
-        autoComplete="off"
-        autoCorrect="off"
-      />
+      <div className="user-suggestions-anchor">
+        <textarea
+          ref={textareaRef}
+          id={id}
+          className="reply-content input-surface"
+          placeholder="Content"
+          value={value}
+          {...fieldProps}
+          rows={rows}
+          disabled={disabled}
+          autoComplete="off"
+          autoCorrect="off"
+        />
+        <UserSuggestions users={suggestions} active={active} onPick={pick} floating />
+      </div>
       {notice}
       <div className="reply-actions">
         {children}

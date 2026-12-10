@@ -4,10 +4,11 @@ import { Menu } from './Menu'
 import { SidePanel } from './SidePanel'
 import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
+import type { ImageTapMode } from '@/config'
 import { startMailChecker, startRepliesChecker } from '@/utils'
 import { setTitleMailCount } from '@/utils/useTitle'
 import { useScrollRestoration } from '@/utils/useScrollRestoration'
-import { useImageViewer } from '@/components/ImageViewer/useImageViewer'
+import { useImageTap } from '@/components/ImageViewer/useImageTap'
 
 export function Layout() {
   useScrollRestoration()
@@ -20,8 +21,9 @@ export function Layout() {
   const [responsiveYoutube] = useConfigValue<boolean>(CONFIG_PATHS.RESPONSIVE_YOUTUBE)
   const [responsiveImages] = useConfigValue<boolean>(CONFIG_PATHS.RESPONSIVE_IMAGES)
   const [hideMood] = useConfigValue<boolean>(CONFIG_PATHS.NODE_HIDE_MOOD)
-  const [imageViewerEnabled] = useConfigValue<boolean>(CONFIG_PATHS.IMAGE_VIEWER)
-  const imageViewer = useImageViewer(imageViewerEnabled)
+  const [imageTap] = useConfigValue<ImageTapMode>(CONFIG_PATHS.IMAGE_TAP)
+  const imageOverlay = useImageTap(imageTap)
+  const imageTapClass = { viewer: 'zoomable-images', menu: 'image-menu-images', off: '' }[imageTap]
 
   const toggleSidePanel = useCallback(() => {
     setSidePanelOpen((prev) => !prev)
@@ -62,7 +64,7 @@ export function Layout() {
 
   return (
     <div
-      className={`${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''} ${imageViewerEnabled ? 'zoomable-images' : ''}`}
+      className={`${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''} ${imageTapClass ?? ''}`}
     >
       <Menu
         onToggleSidePanel={toggleSidePanel}
@@ -80,7 +82,7 @@ export function Layout() {
       <main id="app">
         <Outlet />
       </main>
-      {imageViewer}
+      {imageOverlay}
     </div>
   )
 }

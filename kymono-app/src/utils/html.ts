@@ -1,3 +1,5 @@
+import { config } from '@/config'
+
 // Safe color patterns - hex, named colors, rgb/rgba, hsl/hsla
 const SAFE_COLOR_PATTERNS = [
   /^#[0-9a-f]{3}$/i, // #RGB
@@ -31,23 +33,60 @@ function parseFragment(html: string): HTMLElement {
 
 const isHttpUrl = (url: string | null): url is string => !!url && /^https?:\/\//i.test(url)
 
-const externalLink = (href: string, label: string) =>
-  `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+const KYBERIA_NODE_URL = /^(?:(?:https?:)?\/\/(?:www\.)?kyberia\.sk)?\/id\/(\d+)/i
+
+/**
+ * A link as it may be shown, or `label` alone if it leads nowhere safe. A link to a node
+ * of the site becomes "/id/<id>", which opens inside the app (see useContentLinks); any
+ * other address opens in a new tab: http(s), or a path on the site.
+ */
+function link(href: string | null, label: string): string {
+  const url = (href || '').trim()
+  const node = url.match(KYBERIA_NODE_URL)
+  if (node) return `<a href="/id/${node[1]}">${label}</a>`
+
+  let external: string | null = null
+  if (/^https?:\/\//i.test(url)) external = url
+  else if (url.startsWith('//')) external = `https:${url}`
+  else if (url.startsWith('/')) external = `${config.externalBase}${url}`
+  if (!external) return label
+  return `<a href="${escapeHtml(external)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+}
+
+const PLAIN_URL = /https?:\/\/[^\s<>"']+/gi
+
+/** Escaped text, with the addresses written out in it turned into links. */
+function linkify(text: string): string {
+  let html = ''
+  let end = 0
+  for (const match of text.matchAll(PLAIN_URL)) {
+    // Punctuation after an address belongs to the sentence, as does a bracket around it
+    let url = match[0].replace(/[.,;:!?]+$/, '')
+    if (url.endsWith(')') && !url.includes('(')) url = url.slice(0, -1)
+    html += escapeHtml(text.slice(end, match.index)) + link(url, escapeHtml(url))
+    end = match.index + url.length
+  }
+  return html + escapeHtml(text.slice(end))
+}
 
 /**
  * Rebuild markup from an allowlist. Everything is re-serialised from the parsed tree:
  * text is escaped, unknown tags are unwrapped, and no attribute is copied through.
  * Inline formatting (bold, italic, safe colours) is always kept; `rich` additionally
- * keeps line breaks and http(s) links, and turns images into links.
+ * keeps line breaks and links, makes links of addresses written as text, and turns
+ * images into links.
  */
-function sanitizeNode(node: Node, rich: boolean): string {
-  if (node.nodeType === Node.TEXT_NODE) return escapeHtml(node.textContent || '')
+function sanitizeNode(node: Node, rich: boolean, inLink = false): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const text = node.textContent || ''
+    return rich && !inLink ? linkify(text) : escapeHtml(text)
+  }
   if (node.nodeType !== Node.ELEMENT_NODE) return ''
 
   const el = node as HTMLElement
   const tag = el.tagName.toLowerCase()
   const children = Array.from(el.childNodes)
-    .map((child) => sanitizeNode(child, rich))
+    .map((child) => sanitizeNode(child, rich, inLink || tag === 'a'))
     .join('')
 
   if (tag === 'b' || tag === 'strong') return `<b>${children}</b>`
@@ -65,15 +104,14 @@ function sanitizeNode(node: Node, rich: boolean): string {
   if (rich) {
     if (tag === 'br') return '<br>'
 
-    if (tag === 'a') {
-      const href = el.getAttribute('href')
-      return isHttpUrl(href) ? externalLink(href, children) : children
-    }
+    // A link inside a link is not one: the outer one is kept
+    if (tag === 'a') return inLink ? children : link(el.getAttribute('href'), children)
 
     if (tag === 'img') {
       const src = el.getAttribute('src')
       if (!isHttpUrl(src)) return ''
-      return externalLink(src, escapeHtml(src.length > 60 ? src.slice(0, 57) + '...' : src))
+      const label = escapeHtml(src.length > 60 ? src.slice(0, 57) + '...' : src)
+      return inLink ? label : link(src, label)
     }
   }
 
@@ -95,7 +133,7 @@ export function sanitizeHtmlWithText(html: string): { html: string; text: string
   return { html: sanitizeNode(root, false), text: root.textContent?.trim() || '' }
 }
 
-/** Mail bodies: also line breaks and external links. */
+/** Mail bodies: also line breaks and links. */
 export function sanitizeMailHtml(html: string): string {
   return sanitizeNode(parseFragment(html), true)
 }
