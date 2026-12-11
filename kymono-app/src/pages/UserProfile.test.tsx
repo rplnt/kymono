@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockBackend } from '@/test/mockBackend'
-import { nodeResponse } from '@/test/fixtures'
+import { nodeResponse, TEST_USER_ID } from '@/test/fixtures'
 import type { RawChild, RawNodeResponse } from '@/utils/parse'
 import { renderApp, setStoredConfig } from '@/test/render'
 
@@ -97,6 +97,36 @@ describe('User profile', () => {
     await screen.findByText('first post')
 
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
+  })
+
+  it("puts the reader's own posts first, set apart from the others", async () => {
+    const wall: Partial<RawChild>[] = [
+      { node_id: '3001', node_content: 'from bob', login: 'bob', node_creator: '2001' },
+      { node_id: '3002', node_content: 'mine, older', login: 'me', node_creator: TEST_USER_ID },
+      { node_id: '3003', node_content: 'from carol', login: 'carol', node_creator: '2002' },
+      { node_id: '3004', node_content: 'mine, newer', login: 'me', node_creator: TEST_USER_ID },
+    ]
+    mockBackend({ nodes: { '3000': profile(wall) } })
+    renderApp('/id/3000')
+    await screen.findByText('from bob')
+
+    const posts = Array.from(document.querySelectorAll('.wall-post .comment-content')).map(
+      (el) => el.textContent
+    )
+    expect(posts).toEqual(['mine, older', 'mine, newer', 'from bob', 'from carol'])
+    const divider = screen.getByRole('separator', { name: 'Left by others' })
+    expect(isBefore(screen.getByText('mine, newer'), divider)).toBe(true)
+    expect(isBefore(divider, screen.getByText('from bob'))).toBe(true)
+  })
+
+  it("has no such divider when the wall holds only the reader's posts", async () => {
+    const mine: Partial<RawChild>[] = [
+      { node_id: '3002', node_content: 'mine', login: 'me', node_creator: TEST_USER_ID },
+    ]
+    mockBackend({ nodes: { '3000': profile(mine) } })
+    renderApp('/id/3000')
+    await screen.findByText('mine')
+    expect(screen.queryByRole('separator', { name: 'Left by others' })).not.toBeInTheDocument()
   })
 
   it('has no thread controls on wall posts', async () => {

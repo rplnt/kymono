@@ -54,7 +54,7 @@ export function HomeModule({
         {!loading && error && (
           <p className="module-error">
             {error}{' '}
-            <button className="module-retry" onClick={onReload}>
+            <button className="btn-outline" onClick={onReload}>
               Retry
             </button>
           </p>

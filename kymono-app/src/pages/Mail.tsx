@@ -134,7 +134,7 @@ function ReplyForm({
   return (
     <div className="mail-reply-form">
       <textarea
-        className="mail-reply-textarea input-bordered"
+        className="mail-reply-textarea input-surface"
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={handleKeyDown}
@@ -144,7 +144,7 @@ function ReplyForm({
       />
       <div className="mail-reply-actions">
         <button
-          className="btn btn-action"
+          className="btn-outline btn-small"
           onClick={handleSend}
           disabled={!text.trim() || !anticsrf || sendState === 'sending'}
         >
@@ -226,7 +226,7 @@ function NewConversationSearch({
         </button>
         <input
           ref={inputRef}
-          className="new-conv-input input-bordered"
+          className="new-conv-input input-surface"
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -402,7 +402,7 @@ export function Mail() {
     return (
       <div className="error-container">
         <p className="error-message">{error}</p>
-        <button className="btn btn-retry" onClick={() => loadData(true)}>
+        <button className="btn-outline" onClick={() => loadData(true)}>
           Retry
         </button>
       </div>
@@ -413,7 +413,7 @@ export function Mail() {
     return (
       <div className="error-container">
         <p className="error-message">Invalid user ID: {routeUserId}</p>
-        <button className="btn btn-retry" onClick={() => navigate('/mail', { replace: true })}>
+        <button className="btn-outline" onClick={() => navigate('/mail', { replace: true })}>
           Back to mail
         </button>
       </div>
@@ -524,7 +524,7 @@ export function Mail() {
   return (
     <div className="mail-view">
       <div className="mail-header">
-        <button className="btn btn-action" onClick={() => setShowNewConversation(true)}>
+        <button className="btn-outline btn-small" onClick={() => setShowNewConversation(true)}>
           new mail
         </button>
         <button className="mail-reload" onClick={() => loadData(true)} title="Reload">

@@ -238,7 +238,7 @@ function ModuleControl() {
             </label>
             <div className="setting-order-arrows">
               <button
-                className="setting-order-btn"
+                className="btn-outline btn-small setting-order-btn"
                 onClick={() => moveUp(index)}
                 disabled={index === 0}
                 title="Move up"
@@ -246,7 +246,7 @@ function ModuleControl() {
                 ▲
               </button>
               <button
-                className="setting-order-btn"
+                className="btn-outline btn-small setting-order-btn"
                 onClick={() => moveDown(index)}
                 disabled={index === sorted.length - 1}
                 title="Move down"
@@ -353,7 +353,7 @@ function ResetConfigButton() {
 
   return (
     <button
-      className={`btn-reset-config ${confirming ? 'btn-reset-confirm' : ''}`}
+      className={`btn-outline${confirming ? ' btn-danger' : ''}`}
       onClick={() => {
         if (confirming) {
           resetConfig()

@@ -622,6 +622,18 @@ export function getUserIdFromDom(): string | null {
   return el?.textContent?.trim() || null
 }
 
+/** The signed-in user's login, a JSON string; null where the host page does not carry it yet */
+export function getUserNameFromDom(): string | null {
+  const text = document.querySelector('script#kymono\\.userName')?.textContent?.trim()
+  if (!text) return null
+  try {
+    const name: unknown = JSON.parse(text)
+    return typeof name === 'string' && name ? name : null
+  } catch {
+    return null
+  }
+}
+
 // All friends (not just online), used to highlight friend comments
 export function getFriendMapFromDom(): Record<string, boolean> {
   const el = document.querySelector('script#kymono\\.friendList')

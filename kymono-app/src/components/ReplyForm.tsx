@@ -87,7 +87,7 @@ export function ReplyForm({
         notice={replyError && <p className="reply-error">{replyError}</p>}
       >
         <button
-          className="reply-submit"
+          className="btn-outline"
           disabled={submitting || !replyContent.trim()}
           onClick={handleSubmit}
         >

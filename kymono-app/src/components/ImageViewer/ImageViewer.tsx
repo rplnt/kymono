@@ -245,10 +245,10 @@ export function ImageViewer({ image, onClose }: ImageViewerProps) {
         <span className="image-viewer-url" title={image.src}>
           {urlPreview(image.src)}
         </span>
-        <CopyButton className="image-viewer-action" label="Copy URL" text={image.src} />
+        <CopyButton className="btn-outline image-viewer-action" label="Copy URL" text={image.src} />
         <button
           type="button"
-          className="image-viewer-action"
+          className="btn-outline image-viewer-action"
           onClick={() => openInNewTab(image.src)}
         >
           Open image
