@@ -193,7 +193,7 @@ export function Stats() {
     return (
       <div className="error-container">
         <p className="error-message">{error ?? 'Node not found'}</p>
-        <button className="btn btn-retry" onClick={() => loadData()}>
+        <button className="btn-outline" onClick={() => loadData()}>
           Retry
         </button>
       </div>
@@ -224,7 +224,7 @@ export function Stats() {
 
       <input
         type="search"
-        className="book-filter"
+        className="filter-field"
         placeholder="Filter users"
         aria-label="Filter users"
         value={text}
@@ -264,7 +264,7 @@ export function Stats() {
         {FLAG_FILTERS.map(({ key, label }) => (
           <button
             key={key}
-            className={`reply-submit stats-flag${flags.includes(key) ? ' active' : ''}`}
+            className={`btn-outline${flags.includes(key) ? ' active' : ''}`}
             aria-pressed={flags.includes(key)}
             onClick={() => toggleFlag(key)}
           >
@@ -275,7 +275,7 @@ export function Stats() {
         <span className="stats-range">
           <span className="stats-range-label">visited in</span>
           <button
-            className="reply-submit"
+            className="btn-outline"
             aria-label={`visited in ${range.label}`}
             onClick={() => narrow(setRangeIndex)((rangeIndex + 1) % TIME_RANGES.length)}
           >

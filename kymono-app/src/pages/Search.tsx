@@ -403,7 +403,7 @@ export function Search() {
               {loading && ' · searching…'}
             </span>
             <button
-              className={`reply-submit search-filter-toggle${filterOpen || filtering ? ' active' : ''}`}
+              className={`btn-outline${filterOpen || filtering ? ' active' : ''}`}
               aria-expanded={filterOpen}
               onClick={() => setFilterOpen(!filterOpen)}
             >
@@ -415,7 +415,7 @@ export function Search() {
             <div className="search-filter">
               <input
                 type="search"
-                className="child-filter"
+                className="filter-field"
                 placeholder="Filter these results"
                 aria-label="Filter results"
                 value={filter}

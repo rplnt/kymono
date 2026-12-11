@@ -165,7 +165,7 @@ export function NodeK() {
         {header}
         {tabBar}
         <p className="error-message">{error}</p>
-        <button className="btn btn-retry" onClick={() => loadFirst()}>
+        <button className="btn-outline" onClick={() => loadFirst()}>
           Retry
         </button>
       </div>
@@ -195,7 +195,7 @@ export function NodeK() {
       {loadingMore ? (
         <div className="sp-circle" />
       ) : moreFailed ? (
-        <button className="btn btn-retry" onClick={loadMore}>
+        <button className="btn-outline" onClick={loadMore}>
           Retry
         </button>
       ) : (

@@ -91,7 +91,7 @@ export function ContentEditor({
         {children}
         <div className="reply-toolbar">
           <button
-            className="reply-toolbar-btn"
+            className="btn-outline reply-toolbar-btn"
             title="Insert link"
             disabled={disabled}
             onClick={() => openInsertModal('link')}
@@ -109,7 +109,7 @@ export function ContentEditor({
             </svg>
           </button>
           <button
-            className="reply-toolbar-btn"
+            className="btn-outline reply-toolbar-btn"
             title="Insert image"
             disabled={disabled}
             onClick={() => openInsertModal('image')}
@@ -135,7 +135,7 @@ export function ContentEditor({
             <div className="insert-modal-title">Insert {insertModal}</div>
             <input
               type="url"
-              className="insert-modal-input input-surface"
+              className="input-surface"
               placeholder="URL"
               value={modalUrl}
               onChange={(e) => setModalUrl(e.target.value)}
@@ -148,7 +148,7 @@ export function ContentEditor({
             {insertModal === 'link' && (
               <input
                 type="text"
-                className="insert-modal-input input-surface"
+                className="input-surface"
                 placeholder="Title (optional)"
                 value={modalTitle}
                 onChange={(e) => setModalTitle(e.target.value)}
@@ -161,7 +161,7 @@ export function ContentEditor({
             {insertModal === 'image' && (
               <input
                 type="number"
-                className="insert-modal-input input-surface"
+                className="input-surface"
                 placeholder="Width (optional, e.g. 300)"
                 value={modalWidth}
                 onChange={(e) => setModalWidth(e.target.value)}
@@ -172,10 +172,10 @@ export function ContentEditor({
               />
             )}
             <div className="insert-modal-actions">
-              <button className="reply-submit" disabled={!modalUrl.trim()} onClick={handleInsert}>
+              <button className="btn-outline" disabled={!modalUrl.trim()} onClick={handleInsert}>
                 Insert
               </button>
-              <button className="reply-submit" onClick={() => setInsertModal(null)}>
+              <button className="btn-outline" onClick={() => setInsertModal(null)}>
                 Cancel
               </button>
             </div>

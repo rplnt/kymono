@@ -141,7 +141,7 @@ export function Configure() {
     return (
       <div className="error-container">
         <p className="error-message">{error ?? 'Node not found'}</p>
-        <button className="btn btn-retry" onClick={() => loadData()}>
+        <button className="btn-outline" onClick={() => loadData()}>
           Retry
         </button>
       </div>
@@ -224,7 +224,7 @@ export function Configure() {
           />
           <div className="configure-actions">
             <button
-              className="reply-submit"
+              className="btn-outline"
               disabled={busy !== null || title === stored.name}
               onClick={applyTitle}
             >
@@ -249,7 +249,7 @@ export function Configure() {
           >
             <div className="configure-actions">
               <button
-                className="reply-submit"
+                className="btn-outline"
                 disabled={busy !== null || content === stored.content}
                 onClick={applyContent}
               >
@@ -266,7 +266,7 @@ export function Configure() {
           <div className="configure-actions">
             <button
               ref={binButtonRef}
-              className={`reply-submit${binArmed ? ' configure-armed' : ''}`}
+              className={`btn-outline${binArmed ? ' btn-danger' : ''}`}
               disabled={busy !== null}
               onClick={applyBin}
             >

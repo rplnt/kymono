@@ -19,7 +19,7 @@ export function ChildList({ items }: ChildListProps) {
     <>
       <input
         type="search"
-        className="child-filter"
+        className="filter-field"
         placeholder="Filter..."
         value={filter}
         onChange={(e) => setFilter(e.target.value)}

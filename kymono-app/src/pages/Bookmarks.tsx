@@ -180,7 +180,7 @@ export function Bookmarks() {
     return (
       <div className="error-container">
         <p className="error-message">{error}</p>
-        <button className="btn btn-retry" onClick={() => loadData(true)}>
+        <button className="btn-outline" onClick={() => loadData(true)}>
           Retry
         </button>
       </div>
@@ -191,7 +191,7 @@ export function Bookmarks() {
     <div className="bookmarks-page">
       <input
         type="search"
-        className="book-filter"
+        className="filter-field"
         placeholder="Filter Bookmarks"
         value={filterText}
         onChange={handleFilterChange}
@@ -203,7 +203,7 @@ export function Bookmarks() {
         <span className="filter-pair">
           show
           <button
-            className={`reply-submit book-new${showNewOnly ? ' active' : ''}`}
+            className={`btn-outline${showNewOnly ? ' active' : ''}`}
             onClick={toggleNewFilter}
           >
             {showNewOnly ? 'NEW' : 'ALL'}
@@ -211,7 +211,7 @@ export function Bookmarks() {
         </span>
         <span className="filter-pair">
           visited in
-          <button className="reply-submit" onClick={cycleTimeRange}>
+          <button className="btn-outline" onClick={cycleTimeRange}>
             {currentTimeRange.label}
           </button>
         </span>

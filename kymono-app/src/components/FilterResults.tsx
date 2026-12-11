@@ -100,7 +100,7 @@ export function FilterResults({
         {matches && matches.length > 1 && (
           <input
             type="search"
-            className="child-filter filter-narrow"
+            className="filter-field filter-narrow"
             placeholder="narrow down"
             aria-label="Narrow down the matches"
             value={narrow}
@@ -118,7 +118,7 @@ export function FilterResults({
       {outcome?.error && (
         <div className="error-container">
           <p className="error-message">{outcome.error}</p>
-          <button className="btn btn-retry" onClick={onRetry}>
+          <button className="btn-outline" onClick={onRetry}>
             Retry
           </button>
         </div>

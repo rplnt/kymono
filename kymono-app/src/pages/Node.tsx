@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import type { NodeData, NodeComment } from '@/types'
-import { useCurrentNode, useConfigValue } from '@/contexts'
+import { useCurrentNode, useConfigValue, useUser } from '@/contexts'
 import {
   fetchNodeData,
   fetchFilteredChildren,
@@ -192,6 +192,16 @@ export function Node() {
     [comments, node]
   )
 
+  // What the reader left on the wall comes first, set apart from what others left there
+  const { userId } = useUser()
+  const [ownPosts, otherPosts] = useMemo(
+    () => [
+      wallPosts.filter((post) => post.creatorId === userId),
+      wallPosts.filter((post) => post.creatorId !== userId),
+    ],
+    [wallPosts, userId]
+  )
+
   // Who is offered first where a user is typed as @@name: in a reply, in the filter
   const authors = useMemo(() => nodeAuthors(node, comments), [node, comments])
 
@@ -299,7 +309,7 @@ export function Node() {
     return (
       <div className="error-container">
         <p className="error-message">{error}</p>
-        <button className="btn btn-retry" onClick={() => loadData()}>
+        <button className="btn-outline" onClick={() => loadData()}>
           Retry
         </button>
       </div>
@@ -339,7 +349,13 @@ export function Node() {
           <div className="node-comments user-wall">
             {/* Nothing else stands between the profile and what others wrote under it */}
             <hr className="user-wall-divider" />
-            {wallPosts.map((post) => (
+            {ownPosts.map((post) => (
+              <WallPost key={post.id} post={post} />
+            ))}
+            {ownPosts.length > 0 && otherPosts.length > 0 && (
+              <hr className="user-wall-own-divider" aria-label="Left by others" />
+            )}
+            {otherPosts.map((post) => (
               <WallPost key={post.id} post={post} />
             ))}
           </div>

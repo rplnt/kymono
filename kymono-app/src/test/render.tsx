@@ -29,8 +29,9 @@ export function setStoredConfig(values: Record<string, unknown> = {}): void {
  */
 export function setHostPage({
   userId = TEST_USER_ID,
+  userName = null,
   friends = [],
-}: { userId?: string | null; friends?: string[] } = {}): void {
+}: { userId?: string | null; userName?: string | null; friends?: string[] } = {}): void {
   document.querySelectorAll('script[id^="kymono."]').forEach((el) => el.remove())
   const add = (id: string, content: string) => {
     const el = document.createElement('script')
@@ -40,6 +41,7 @@ export function setHostPage({
     document.body.appendChild(el)
   }
   if (userId) add('kymono.userId', userId)
+  if (userName !== null) add('kymono.userName', JSON.stringify(userName))
   add('kymono.friendList', JSON.stringify(Object.fromEntries(friends.map((f) => [f, true]))))
 }
 

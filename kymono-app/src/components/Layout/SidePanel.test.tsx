@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockBackend } from '@/test/mockBackend'
 import { nodeResponse, rawPerson, rawReply, TEST_USER_ID } from '@/test/fixtures'
-import { renderApp } from '@/test/render'
+import { renderApp, setHostPage } from '@/test/render'
 import { config } from '@/config'
 import { CONFIG_STORAGE_KEY, SIDEBAR_LOADED_KEY } from '@/utils/configStorage'
 
@@ -13,6 +13,8 @@ const replies = [
 ]
 
 const openSidebar = () => userEvent.click(screen.getByLabelText('Toggle side panel'))
+
+const isFirstInPanel = (el: Element) => el.closest('.side-panel-content')?.firstElementChild === el
 
 describe('side panel', () => {
   it('badges the menu with replies newer than the last time the sidebar was opened', async () => {
@@ -102,6 +104,54 @@ describe('side panel', () => {
 
     expect(await screen.findByText('newest reply')).toBeInTheDocument()
     expect(screen.getByText('buddy')).toBeInTheDocument()
+  })
+})
+
+describe('own node link', () => {
+  const ownLink = () => screen.findByRole('link', { name: /^(me|tester|my node)$/ })
+
+  it("opens the reader's node from the top of the panel, named as the host page says", async () => {
+    setHostPage({ userName: 'tester' })
+    mockBackend({ replies })
+    renderApp('/home')
+    await openSidebar()
+
+    const link = await ownLink()
+    expect(link).toHaveTextContent('tester')
+    expect(link).toHaveAttribute('href', `#/id/${TEST_USER_ID}`)
+    expect(isFirstInPanel(link)).toBe(true)
+    await screen.findByText('newest reply')
+
+    await userEvent.click(link)
+    expect(window.location.hash).toBe(`#/id/${TEST_USER_ID}`)
+  })
+
+  it('takes the name from the people online when the host page has none', async () => {
+    setHostPage()
+    mockBackend({ people: [rawPerson({ userId: TEST_USER_ID, login: 'me' })] })
+    renderApp('/home')
+    await openSidebar()
+
+    await waitFor(async () => expect(await ownLink()).toHaveTextContent('me'))
+  })
+
+  it('still links the node without a name anywhere', async () => {
+    setHostPage()
+    mockBackend()
+    renderApp('/home')
+    await openSidebar()
+
+    expect(await ownLink()).toHaveTextContent('my node')
+  })
+
+  it('is not on a node page, where the node has the panel', async () => {
+    setHostPage({ userName: 'tester' })
+    mockBackend({ nodes: { '500': nodeResponse({ node_id: '500' }) } })
+    renderApp('/id/500')
+    await openSidebar()
+    await screen.findByText('by:')
+
+    expect(screen.queryByRole('link', { name: 'tester' })).not.toBeInTheDocument()
   })
 })
 

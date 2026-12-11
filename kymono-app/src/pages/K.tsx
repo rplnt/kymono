@@ -123,7 +123,7 @@ export function K() {
       <div className="error-container">
         {tabBar}
         <p className="error-message">{error}</p>
-        <button className="btn btn-retry" onClick={() => loadData(activeTab, true)}>
+        <button className="btn-outline" onClick={() => loadData(activeTab, true)}>
           Retry
         </button>
       </div>

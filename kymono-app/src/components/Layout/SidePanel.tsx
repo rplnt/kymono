@@ -91,6 +91,13 @@ const SearchIcon = () => (
   </FooterIcon>
 )
 
+const UserIcon = () => (
+  <FooterIcon>
+    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+    <circle cx="12" cy="7" r="4" />
+  </FooterIcon>
+)
+
 const SettingsIcon = () => (
   <FooterIcon>
     <circle cx="12" cy="12" r="3" />
@@ -100,7 +107,7 @@ const SettingsIcon = () => (
 
 export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
   const { currentNode, anticsrf } = useCurrentNode()
-  const { userId } = useUser()
+  const { userId, userName } = useUser()
   const location = useLocation()
   // A node page shows the node's details; every other page shows replies and people
   const isNode = isNodePath(location.pathname)
@@ -191,6 +198,15 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
       {/* Panel */}
       <aside className={`side-panel${isOpen ? ' open' : ''}`} aria-hidden={!isOpen}>
         <div className="side-panel-content">
+          {/* The reader's own node. Its name comes with the host page; an older one lacks it,
+              and then the people online (the reader among them) have it. */}
+          {showLists && userId && (
+            <NodeLink id={userId} className="side-panel-link side-panel-self" onClick={onClose}>
+              <UserIcon />
+              {userName ?? people.find((p) => p.userId === userId)?.login ?? 'my node'}
+            </NodeLink>
+          )}
+
           {showLists && loading && replies.length === 0 && (
             <div className="sidebar-loading">loading...</div>
           )}

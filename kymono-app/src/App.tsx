@@ -40,7 +40,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryStat
       return (
         <div className="error-container">
           <p className="error-message">Something went wrong.</p>
-          <button className="btn btn-retry" onClick={() => window.location.reload()}>
+          <button className="btn-outline" onClick={() => window.location.reload()}>
             Reload
           </button>
         </div>
