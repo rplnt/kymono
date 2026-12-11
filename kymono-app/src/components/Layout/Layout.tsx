@@ -4,7 +4,7 @@ import { Menu } from './Menu'
 import { SidePanel } from './SidePanel'
 import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
-import type { ImageTapMode } from '@/config'
+import type { ImageTapMode, PageWidth } from '@/config'
 import { startMailChecker, startRepliesChecker } from '@/utils'
 import { setTitleMailCount } from '@/utils/useTitle'
 import { useScrollRestoration } from '@/utils/useScrollRestoration'
@@ -22,6 +22,7 @@ export function Layout() {
   const [responsiveImages] = useConfigValue<boolean>(CONFIG_PATHS.RESPONSIVE_IMAGES)
   const [hideMood] = useConfigValue<boolean>(CONFIG_PATHS.NODE_HIDE_MOOD)
   const [imageTap] = useConfigValue<ImageTapMode>(CONFIG_PATHS.IMAGE_TAP)
+  const [pageWidth] = useConfigValue<PageWidth>(CONFIG_PATHS.PAGE_WIDTH)
   const imageOverlay = useImageTap(imageTap)
   const imageTapClass = { viewer: 'zoomable-images', menu: 'image-menu-images', off: '' }[imageTap]
 
@@ -64,7 +65,7 @@ export function Layout() {
 
   return (
     <div
-      className={`${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''} ${imageTapClass ?? ''}`}
+      className={`${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''} ${imageTapClass ?? ''} ${pageWidth === 'narrow' ? 'narrow-pages' : ''}`}
     >
       <Menu
         onToggleSidePanel={toggleSidePanel}

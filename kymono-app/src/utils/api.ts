@@ -6,9 +6,14 @@ import type {
   NodeResponse,
   NodeComment,
   NodeConfiguration,
+  NodeStats,
+  NodeKPage,
+  NodeKType,
   KItem,
   FriendSubmission,
   MailMessage,
+  SearchOrder,
+  SearchPage,
 } from '@/types'
 import { config } from '@/config'
 import {
@@ -18,11 +23,14 @@ import {
   parseNodeJson,
   parseChildJson,
   parseConfigureJson,
+  parseStatsJson,
+  parseNodeKJson,
   parseKItem,
   parseLastKItem,
   parseReply,
   parseSubmission,
   parseMailMessage,
+  parseSearchJson,
 } from './parse'
 import { parseServerDate } from './date'
 import type { FilterQuery } from './nodeFilter'
@@ -31,11 +39,14 @@ import type {
   RawPeopleItem,
   RawNodeResponse,
   RawConfigureResponse,
+  RawStatsResponse,
+  RawKNode,
   RawKItem,
   RawLastKItem,
   RawReply,
   RawFriendSubmission,
   RawMailMessage,
+  RawSearchResponse,
 } from './parse'
 
 export { stripHtml, sanitizeMailHtml } from './html'
@@ -252,9 +263,14 @@ export function fetchKData(force = false): Promise<KDataResult> {
   return cachedFetch(
     'k',
     async () => {
-      const html = await fetchPage(templateUrl(config.templates.k))
+      const html = await fetchPage(`${config.apiBase}/id/${config.kNodeId}/${config.templates.k}`)
+      const items = extractJson<RawKItem[]>(html, 'kymono.k')
+      // An empty list comes as null: the block beside it tells that the page itself was read
+      if (!items && !extractJson<RawKNode>(html, 'kymono.kNode')) {
+        throw new Error('Failed to parse k data')
+      }
       return {
-        items: requireJson<RawKItem[]>(html, 'kymono.k', 'k').map(parseKItem),
+        items: (items || []).map(parseKItem),
         anticsrf: extractAnticsrf(html),
       }
     },
@@ -413,6 +429,54 @@ export async function fetchNodeConfiguration(nodeId: string): Promise<NodeConfig
     throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node data')
   }
   return parseConfigureJson(data)
+}
+
+/** Who has been in a node. Never cached: it is what is happening now. */
+export async function fetchNodeStats(nodeId: string): Promise<NodeStats> {
+  const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.stats}`)
+  const data = extractJson<RawStatsResponse>(html, 'kymono.stats')
+  if (!data) {
+    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node stats')
+  }
+  return parseStatsJson(data)
+}
+
+/**
+ * One page of the K in a node's subtree. The server pages it by the reader's listing amount;
+ * `offset` is where the page starts. Never cached: giving K changes it.
+ */
+export async function fetchNodeK(nodeId: string, kType: NodeKType, offset = 0): Promise<NodeKPage> {
+  const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.k}`, {
+    method: 'POST',
+    body: formBody({
+      k_type: kType === 'k' ? undefined : kType,
+      get_children_offset: offset > 0 ? String(offset) : undefined,
+    }),
+  })
+  const meta = extractJson<RawKNode>(html, 'kymono.kNode')
+  if (!meta) {
+    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node K')
+  }
+  return parseNodeKJson(meta, extractJson<RawKItem[]>(html, 'kymono.k'), extractAnticsrf(html))
+}
+
+/**
+ * One search, as the site's search page makes it: on its node, with what its form posts.
+ * The server gives one page of results, as many as the reader's listing amount; there is no paging.
+ */
+export async function fetchSearch(query: string, order: SearchOrder): Promise<SearchPage> {
+  const html = await fetchPage(
+    `${config.apiBase}/id/${config.searchNodeId}/${config.templates.search}`,
+    {
+      method: 'POST',
+      body: formBody({ search: query, order_by: order, template_event: 'search' }),
+    }
+  )
+  const raw = extractJson<RawSearchResponse>(html, 'kymono.search')
+  if (!raw) {
+    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse search results')
+  }
+  return parseSearchJson(raw)
 }
 
 // ---------------------------------------------------------------------------

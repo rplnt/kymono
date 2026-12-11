@@ -43,6 +43,23 @@ describe('Settings page', () => {
     expect(document.documentElement.style.fontSize).toBe('21px')
   })
 
+  it('narrows the pages, and widens them again', async () => {
+    renderApp('/settings')
+    const app = document.getElementById('app') as HTMLElement
+    const field = within(row('Page width on large screens')).getByRole('combobox')
+    expect(field).toHaveValue('wide')
+    expect(app.closest('.narrow-pages')).toBeNull()
+
+    await userEvent.selectOptions(field, 'narrow')
+
+    expect(stored().global.pageWidth).toBe('narrow')
+    expect(app.closest('.narrow-pages')).not.toBeNull()
+
+    await userEvent.selectOptions(field, 'wide')
+
+    expect(app.closest('.narrow-pages')).toBeNull()
+  })
+
   it('reorders home modules', async () => {
     renderApp('/settings')
     expect(moduleLabels().slice(0, 2)).toEqual(['Most Populated Nodes', 'Quick Bookmarks'])

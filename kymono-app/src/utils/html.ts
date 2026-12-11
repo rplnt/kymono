@@ -122,6 +122,19 @@ export function stripHtml(html: string): string {
   return parseFragment(html).textContent?.trim() || ''
 }
 
+// Where a tag breaks the text, a space is put, so that words on either side stay apart
+const TEXT_BREAKS = /<(?:br|p|div|li|tr|td|th|h[1-6]|blockquote|pre|hr)\b/gi
+
+/**
+ * User-authored HTML as plain text, on one line: what it reads as, without scripts, styles
+ * or a page title, which some nodes carry as whole pages.
+ */
+export function htmlToText(html: string): string {
+  const root = parseFragment(html.replace(TEXT_BREAKS, ' $&'))
+  root.querySelectorAll('script, style, title').forEach((el) => el.remove())
+  return (root.textContent || '').replace(/\s+/g, ' ').trim()
+}
+
 /** Node and bookmark names: text with bold, italic and colour only. */
 export function sanitizeHtml(html: string): string {
   return sanitizeNode(parseFragment(html), false)

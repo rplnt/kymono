@@ -2,7 +2,20 @@ import { Component, useEffect, useState } from 'react'
 import type { ReactNode, ErrorInfo } from 'react'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Layout } from '@/components/Layout'
-import { Home, Bookmarks, Settings, K, Mail, Node, Configure, Module, Starred } from '@/pages'
+import {
+  Home,
+  Bookmarks,
+  Settings,
+  K,
+  Mail,
+  Node,
+  Configure,
+  Module,
+  Starred,
+  Stats,
+  NodeK,
+  Search,
+} from '@/pages'
 import { ConfigProvider, NodeProvider, FriendsProvider, UserProvider, useConfig } from '@/contexts'
 import { config, CONFIG_PATHS } from '@/config'
 import { hasConfig } from '@/utils'
@@ -85,6 +98,9 @@ function App() {
                     <Route path="module/:moduleId" element={<Module />} />
                     <Route path="id/:nodeId" element={<Node />} />
                     <Route path="configure/:nodeId" element={<Configure />} />
+                    <Route path="stats/:nodeId" element={<Stats />} />
+                    <Route path="k/:nodeId" element={<NodeK />} />
+                    <Route path="search" element={<Search />} />
                     <Route path="*" element={<Navigate to="/home" replace />} />
                   </Route>
                 </Routes>

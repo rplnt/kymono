@@ -321,6 +321,12 @@ a {
   margin: 0 auto;
 }
 
+/* The narrower page width chosen in the settings: 800px of content, centred. A phone is
+   narrower than either, so only a large screen sees a difference. */
+.narrow-pages {
+  --content-max-width: calc(800px + 2 * var(--content-padding));
+}
+
 /* ============================================================
    Category Headers (shared component)
    ============================================================ */
@@ -332,6 +338,8 @@ a {
   margin-top: var(--space-4);
   background: var(--color-bg-surface);
   border-left: 3px solid var(--color-phosphor);
+  /* Rounded on the right, as a node's header is */
+  border-radius: 0 4px 0 0;
   font-size: var(--font-size-xs);
   font-weight: 500;
   letter-spacing: 0.1em;
@@ -439,17 +447,24 @@ a {
    Bookmarks Page
    ============================================================ */
 
-/* Filter input */
+/* Filter input: framed as the other fields are (the comment filter, the search). Its
+   text is not smaller than the base: a phone zooms into a field with smaller text. */
 .book-filter {
   width: 100%;
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
   background: var(--color-bg);
-  border: 2px solid var(--color-phosphor-dim);
+  border: 1px solid var(--color-border-soft);
   color: var(--color-text-primary);
   font-family: var(--font-family);
-  font-size: var(--font-size-lg);
-  transition: all var(--transition-fast);
+  font-size: var(--font-size-base);
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+#root .book-filter {
+  border-radius: var(--radius-soft);
 }
 
 .book-filter::placeholder {
@@ -458,45 +473,31 @@ a {
 
 .book-filter:focus {
   outline: none;
-  border-color: var(--color-phosphor);
-  box-shadow: var(--shadow-glow);
+  border-color: var(--color-border-soft-active);
 }
 
-/* Filter menu */
+/* On the bookmarks the field is the first thing under the top bar: kept off it */
+.bookmarks-page .book-filter {
+  margin-top: var(--space-3);
+}
+
+/* Filter menu: the app's plain buttons (.reply-submit) between small muted labels */
 .filter-menu {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding: var(--space-1) 0;
   margin-bottom: var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
 }
 
-.btn-filter {
-  padding: var(--space-1) var(--space-3);
-  background: var(--color-phosphor);
-  border: none;
-  color: var(--color-bg);
-  font-family: var(--font-family);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.btn-filter:hover {
-  background: var(--color-phosphor-bright);
-  transform: translateY(-1px);
-}
-
-.btn-filter:active {
-  transform: translateY(0);
-}
-
-.btn-filter.btn-right {
-  margin-left: auto;
+.filter-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
 }
 
 /* Bookmark categories */
@@ -507,6 +508,11 @@ a {
 .book-cat .cat-header {
   cursor: pointer;
   user-select: none;
+}
+
+/* Collapsed, or with nothing under it, the header stands alone: rounded below too */
+.book-cat .cat-header:last-child {
+  border-radius: 0 4px 4px 0;
 }
 
 .book-cat .cat-header:hover {
@@ -1171,6 +1177,14 @@ a {
 .sidebar-links a:hover {
   color: var(--color-phosphor-bright);
   border-bottom-color: var(--color-phosphor-dim);
+}
+
+/* Marks a link that opens on the site, in a new tab */
+.sidebar-external-icon {
+  display: inline-flex;
+  margin-left: 0.3em;
+  color: var(--color-text-muted);
+  vertical-align: -1px;
 }
 
 .sidebar-links-sep {
@@ -1854,8 +1868,7 @@ a {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  max-width: 800px;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
 }
 
 .configure-heading {
@@ -2442,6 +2455,14 @@ a {
    ============================================================ */
 .k-view {
   max-width: 100%;
+}
+
+/* The node whose K a node's K view lists */
+.k-node-title {
+  margin: 0 0 var(--space-2);
+  font-size: inherit;
+  font-weight: normal;
+  overflow-wrap: anywhere;
 }
 
 .k-tabs {
@@ -3354,4 +3375,489 @@ a {
 .starred-empty {
   color: var(--color-text-secondary);
   padding: var(--space-4) 0;
+}
+
+/* Who has been in a node */
+.stats-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+.stats-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.stats-title {
+  font-size: inherit;
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.stats-summary,
+.stats-count,
+.stats-range-label {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.stats-sort .k-tab {
+  padding: var(--space-2) var(--space-3);
+}
+
+.stats-sort .k-tab:first-child {
+  padding-left: 0;
+}
+
+.stats-sort-dir {
+  margin-left: 0.2em;
+}
+
+.stats-filters {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.stats-range {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* The buttons are the app's plain ones (.reply-submit); one that is on is lit as the
+   comment filter's button is. Also while hovered: on a touch screen the hover stays. */
+.reply-submit.stats-flag.active,
+.reply-submit.stats-flag.active:hover,
+.reply-submit.book-new.active,
+.reply-submit.book-new.active:hover {
+  border-color: var(--color-border-soft);
+  background: var(--color-phosphor-glow);
+  color: var(--color-phosphor-bright);
+}
+
+.stats-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.stats-row {
+  align-items: center;
+  padding-left: var(--space-2);
+}
+
+.stats-avatar-link {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.stats-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  object-fit: cover;
+  object-position: top left;
+  background: var(--color-bg-surface);
+}
+
+.stats-login {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stats-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.stats-booked,
+.stats-unread {
+  color: var(--color-text-secondary);
+}
+
+.stats-visits,
+.stats-last-visit {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-k {
+  flex-shrink: 0;
+  width: 1em;
+  font-size: var(--font-size-xs);
+  text-align: center;
+}
+
+.stats-visits {
+  /* Room for 99999× */
+  min-width: 6.5ch;
+}
+
+.stats-last-visit {
+  min-width: 3em;
+}
+
+.stats-last-visit .comment-date {
+  font-size: inherit;
+}
+
+.stats-booked {
+  display: inline-flex;
+}
+
+.stats-permission {
+  display: inline-flex;
+  color: var(--color-phosphor);
+}
+
+/* Users who may not write here, or not come in at all, fade */
+.stats-row.level-silence .stats-login,
+.stats-row.level-ban .stats-login {
+  opacity: 0.55;
+}
+
+/* The site's search: searches as terms, their results mixed */
+.search-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+.search-form .k-tabs {
+  margin: var(--space-1) 0 0;
+}
+
+.search-form .k-tab:first-child {
+  padding-left: 0;
+}
+
+.search-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.search-term-list {
+  display: contents;
+  list-style: none;
+}
+
+/* A term: its words and order (a tap changes the order), how many it found, and a × */
+.search-term {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 1px solid var(--color-phosphor-dim);
+  border-radius: var(--radius-soft);
+  background: var(--color-phosphor-glow);
+  font-size: var(--font-size-xs);
+}
+
+.search-term.loading {
+  border-style: dashed;
+}
+
+.search-term.failed {
+  border-color: var(--color-error-dim);
+  background: none;
+}
+
+.search-term > * {
+  padding: 3px var(--space-2);
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--color-text-secondary);
+}
+
+.search-term-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-right: var(--space-1);
+  cursor: pointer;
+}
+
+.search-term-query {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-phosphor-bright);
+}
+
+.search-term-main:hover .search-term-query,
+.search-term-main:hover .search-term-order {
+  color: var(--color-phosphor);
+}
+
+.search-term-count {
+  padding-left: var(--space-1);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.search-term.failed .search-term-count {
+  color: var(--color-error);
+}
+
+.search-term-remove {
+  border-left: 1px solid var(--color-phosphor-dim) !important;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.search-term-remove:hover {
+  color: var(--color-error);
+}
+
+.search-clear {
+  padding: var(--space-1) 0;
+}
+
+.search-error {
+  font-size: var(--font-size-sm);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.search-count {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.search-count-text {
+  flex: 1;
+}
+
+/* The two sets in the count, what any search found and what all found: the one shown is lit */
+.search-set {
+  padding: var(--space-1) 0;
+  color: var(--color-text-muted);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+/* Only a shade lighter than the rest of the count, and not underlined: it is not a link now */
+.search-set.active {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+
+.reply-submit.search-filter-toggle.active,
+.reply-submit.search-filter-toggle.active:hover {
+  border-color: var(--color-border-soft);
+  background: var(--color-phosphor-glow);
+  color: var(--color-phosphor-bright);
+}
+
+.search-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.search-filter .child-filter {
+  flex: 1;
+  margin-bottom: 0;
+  /* Not smaller: a phone zooms into a field with smaller text */
+  font-size: var(--font-size-base);
+}
+
+/* The sort: one line of small tabs, always there */
+.search-sort {
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.search-sort-label {
+  margin-right: var(--space-1);
+}
+
+.search-sort .k-tab {
+  padding: var(--space-1) 6px;
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.search-capped {
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--color-phosphor-dim);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.search-results {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* A result as a comment is shown: a header with the title and who wrote it, the content under it */
+.search-result {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+.search-result-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-bg-header);
+  border-left: 1px solid var(--color-line);
+  border-radius: 0 4px 0 0;
+}
+
+.search-result-line,
+.search-result-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.search-result-title {
+  flex: 1;
+}
+
+.search-result-k {
+  flex: none;
+  font-size: var(--font-size-xs);
+}
+
+.search-result-meta {
+  flex-wrap: wrap;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.search-result-meta .comment-date {
+  font-size: inherit;
+}
+
+/* Five lines of the content, from a little before what was looked for */
+.search-result-snippet {
+  padding: var(--space-1) var(--space-2);
+  border-left: 1px solid var(--color-line);
+  -webkit-user-select: text;
+  user-select: text;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-xs);
+  color: var(--color-phosphor-dim);
+}
+
+/* The cut is on the text itself, inside the padding: a cut box with padding of its own
+   would show the top of the next line in it */
+.search-result-snippet-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.search-hit {
+  color: var(--color-phosphor-bright);
+  text-decoration: underline;
+  text-decoration-color: var(--color-phosphor-dim);
+  text-underline-offset: 2px;
+}
+
+.search-result mark {
+  background: var(--color-phosphor-dim);
+  color: #fff;
+  padding: 0 1px;
+}
+
+/* Which of the terms found a result: one tick each, in the order of the terms. At the
+   right end of the line, so that they line up from row to row */
+.search-ticks {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  align-self: center;
+}
+
+.search-tick {
+  width: 2px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--color-line);
+}
+
+.search-tick.on {
+  background: var(--color-phosphor-bright);
+  box-shadow: 0 0 4px var(--color-phosphor-dim);
+}
+
+.search-recent ul {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-1) 0 0;
+}
+
+.search-recent h2 {
+  font-weight: normal;
+}
+
+.search-recent-row {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--color-bg-surface);
+}
+
+.search-recent-search {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3) 0;
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.search-recent-search:hover {
+  color: var(--color-phosphor);
+}
+
+.search-recent-plus,
+.search-recent-order {
+  color: var(--color-text-muted);
+}
+
+.search-recent-forget {
+  padding: var(--space-3) var(--space-2);
+  color: var(--color-text-muted);
 }

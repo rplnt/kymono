@@ -22,6 +22,12 @@ const settingsConfig: ConfigJson = {
           value: ['S', 'M', 'L', 'XL'],
         },
         {
+          name: 'pageWidth',
+          description: 'Page width on large screens',
+          type: 'enum',
+          value: ['wide', 'narrow'],
+        },
+        {
           name: 'defaultScreen',
           description: 'Screen to show when KyMoNo is started',
           type: 'enum',

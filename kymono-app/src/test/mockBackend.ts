@@ -10,6 +10,7 @@
 //   ...
 //   expect(backend.posts('/id/601/')).toHaveLength(1)
 import { config } from '@/config'
+import type { NodeKType } from '@/types'
 import type {
   RawBookmarkCategory,
   RawChild,
@@ -22,13 +23,17 @@ import type {
   RawNodeResponse,
   RawPeopleItem,
   RawReply,
+  RawSearchResult,
+  RawStatsResponse,
+  RawVisitor,
 } from '@/utils/parse'
-import { TEST_ANTICSRF, TEST_USER_ID } from './fixtures'
+import { rawNode, TEST_ANTICSRF, TEST_USER_ID } from './fixtures'
 
 export interface BackendData {
   people: RawPeopleItem[]
   replies: RawReply[]
   bookmarks: RawBookmarkCategory[]
+  /** Site-wide K, as the K template lists it on the site's K node. */
   k: RawKItem[]
   lastK: RawLastKItem[]
   submissions: RawFriendSubmission[]
@@ -37,6 +42,14 @@ export interface BackendData {
   mailCount: number
   /** Node pages keyed by node id. Unknown ids get the "no permissions" page. */
   nodes: Record<string, RawNodeResponse>
+  /** Who has been in a node, keyed by node id, as its stats list them. */
+  visitors: Record<string, RawVisitor[]>
+  /** K of a node's subtree, keyed by node id, then by which K (k_type) it is. */
+  nodeK: Record<string, Partial<Record<NodeKType, RawKItem[]>>>
+  /** The reader's listing amount: the page size of a node's K, and of a search. */
+  listingAmount: number
+  /** What the site's search looks through, in the order its default order gives it. */
+  searchable: RawSearchResult[]
 }
 
 export interface RecordedRequest {
@@ -116,6 +129,81 @@ function configurePage(node: RawNode): RawConfigureResponse {
   }
 }
 
+/** What templates/stats.*.tpl emits: the node and who has been in it. */
+function statsPage(node: RawNodeResponse, visitors: RawVisitor[]): RawStatsResponse {
+  return { node: node.node, node_views: node.node_views, visitors }
+}
+
+/**
+ * What templates/k.*.tpl emits on the site's K node: all of the site-wide K (null when empty, as
+ * json_encode prints an empty result), beside the node.
+ */
+function siteKPage(items: RawKItem[], listingAmount: number): string {
+  return (
+    jsonScript('kymono.k', items.length ? items : null) +
+    jsonScript('kymono.kNode', {
+      node: rawNode({ node_id: config.kNodeId, node_name: 'K' }),
+      kType: '',
+      listing_amount: listingAmount,
+      offset: 0,
+    })
+  )
+}
+
+/**
+ * What templates/k.*.tpl emits for any other node: one page of the asked-for K (null when
+ * empty), and the node it is of.
+ */
+function nodeKPage(
+  node: RawNodeResponse,
+  lists: Partial<Record<NodeKType, RawKItem[]>>,
+  form: Record<string, string>,
+  listingAmount: number
+): string {
+  const kType: NodeKType = form.k_type === 'my_k' || form.k_type === 'given_k' ? form.k_type : 'k'
+  const offset = Number(form.get_children_offset) || 0
+  const page = (lists[kType] ?? []).slice(offset, offset + listingAmount)
+  return (
+    jsonScript('kymono.k', page.length ? page : null) +
+    jsonScript('kymono.kNode', {
+      node: node.node,
+      kType: kType === 'k' ? '' : kType,
+      listing_amount: listingAmount,
+      offset,
+    })
+  )
+}
+
+/**
+ * What templates/search.*.tpl emits on the search node: one page of what has every word
+ * searched for in its title or content (null for none, and for less than 2 characters).
+ */
+function searchPage(
+  searchable: RawSearchResult[],
+  form: Record<string, string>,
+  listingAmount: number
+): string {
+  const query = form.search ?? ''
+  let found: RawSearchResult[] | null = null
+  if (query.replace(/\s/g, '').length >= 2) {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+    const matches = searchable.filter((r) =>
+      words.every((w) => `${r.node_name}\n${r.node_content}`.toLowerCase().includes(w))
+    )
+    const num = (v: string | number | undefined) => Number(v) || 0
+    if (form.order_by === 'k') matches.sort((a, b) => num(b.k) - num(a.k))
+    if (form.order_by === 'node_created') {
+      matches.sort((a, b) => (b.node_created ?? '').localeCompare(a.node_created ?? ''))
+    }
+    // Views are not in a result: the default order stands in for them
+    found = matches.slice(0, listingAmount)
+  }
+  return jsonScript('kymono.search', {
+    listing_amount: listingAmount,
+    results: found && found.length ? found : null,
+  })
+}
+
 function configureNode(node: RawNode, form: Record<string, string>): void {
   if (form.event === 'configure_node_name') node.node_name = form.node_name
   if (form.event === 'configure_content') node.node_content = form.node_content
@@ -152,6 +240,10 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
     mail: [],
     mailCount: 0,
     nodes: {},
+    visitors: {},
+    nodeK: {},
+    listingAmount: 23,
+    searchable: [],
     ...initial,
   }
   const requests: RecordedRequest[] = []
@@ -174,8 +266,6 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
           return { body: jsonScript('kymono.replies', data.replies) }
         case t.bookmarks:
           return { body: jsonScript('kymono.bookmarks', data.bookmarks) }
-        case t.k:
-          return { body: jsonScript('kymono.k', data.k) + anticsrf }
         case t.lastK:
           return { body: jsonScript('kymono.lastk', data.lastK) + anticsrf }
         case t.friendsSubmissions:
@@ -198,6 +288,17 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
     const nodeMatch = path.match(/^\/id\/(\d+)(?:\/(\d*))?$/)
     if (nodeMatch) {
       const node = data.nodes[nodeMatch[1]]
+      if (nodeMatch[2] === t.k && nodeMatch[1] === config.kNodeId) {
+        return { body: siteKPage(data.k, data.listingAmount) + anticsrf }
+      }
+      if (nodeMatch[2] === t.search && nodeMatch[1] === config.searchNodeId) {
+        return { body: searchPage(data.searchable, req.form, data.listingAmount) }
+      }
+      if (nodeMatch[2] === t.k) {
+        if (!node) return { body: NO_PERMISSION_PAGE }
+        const lists = data.nodeK[nodeMatch[1]] ?? {}
+        return { body: nodeKPage(node, lists, req.form, data.listingAmount) + anticsrf }
+      }
       if (method === 'POST' && req.form.template_event === 'filter_by') {
         if (!node) return { body: NO_PERMISSION_PAGE }
         const children = filterChildren(node.children, req.form)
@@ -212,6 +313,10 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
       if (!node) return { body: NO_PERMISSION_PAGE }
       if (nodeMatch[2] === t.configure) {
         return { body: jsonScript('kymono.configure', configurePage(node.node)) }
+      }
+      if (nodeMatch[2] === t.stats) {
+        const visitors = data.visitors[nodeMatch[1]] ?? []
+        return { body: jsonScript('kymono.stats', statsPage(node, visitors)) }
       }
       return { body: jsonScript('kymono.node', node) }
     }

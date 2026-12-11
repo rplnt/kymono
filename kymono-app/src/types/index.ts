@@ -152,6 +152,30 @@ export interface NodeConfiguration {
   anticsrf?: string
 }
 
+/** A user who has been in a node, as the node's stats list them */
+export interface NodeVisitor {
+  userId: string
+  login: string
+  imageUrl: string
+  /** When they last showed the node; null if the server has no date */
+  lastVisit: Date | null
+  visits: number
+  /** What is new in the node for them since their last visit */
+  unread: number
+  booked: boolean
+  givenK: boolean
+  /** Their role in the node ('master', 'op', 'ban', ...), empty when they have none */
+  permission: string
+}
+
+/** Who has been in a node (see templates/stats.*.tpl) */
+export interface NodeStats {
+  /** The node as the side panel shows it */
+  node: NodeData
+  /** In the order the server lists them: most recent visit first */
+  visitors: NodeVisitor[]
+}
+
 // Node comment/child types
 export interface NodeComment {
   id: string
@@ -190,6 +214,44 @@ export interface KItem {
   childrenCount: number
   creatorImageUrl: string
   givenK: boolean
+}
+
+/** The orders the site's search can give its results in, as its form names them. */
+export type SearchOrder = 'default' | 'k' | 'node_views' | 'node_created'
+
+/** A node the site's search found. */
+export interface SearchResult {
+  id: string
+  name: string
+  /** The content as plain text, all of it: it is filtered by, and a part around a match is shown */
+  text: string
+  creatorId: string
+  owner: string
+  createdAt: Date | null
+  updatedAt: Date | null
+  karma: number
+  childrenCount: number
+  creatorImageUrl: string
+}
+
+/** One request to the site's search: one page of results, as many as the reader's listing amount. */
+export interface SearchPage {
+  results: SearchResult[]
+  listingAmount: number
+}
+
+/** Which K of a node's subtree: all of it, the reader's own (my_K), or what the reader gave (given_K). */
+export type NodeKType = 'k' | 'my_k' | 'given_k'
+
+/** One page of a node's K list. */
+export interface NodeKPage {
+  /** The node as the side panel shows it */
+  node: NodeData
+  items: KItem[]
+  /** Page size the server used: the reader's own listing amount */
+  listingAmount: number
+  offset: number
+  anticsrf?: string
 }
 
 // Combined node + children response

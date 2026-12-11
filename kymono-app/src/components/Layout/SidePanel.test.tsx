@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockBackend } from '@/test/mockBackend'
 import { nodeResponse, rawPerson, rawReply, TEST_USER_ID } from '@/test/fixtures'
@@ -325,7 +325,11 @@ describe('user links', () => {
       ['datas', 'https://kyberia.sk/id/3000/1757626'],
       ['K', 'https://kyberia.sk/id/3000/1752584'],
     ])
-    links.forEach((a) => expect(a).toHaveAttribute('target', '_blank'))
+    links.forEach((a) => {
+      expect(a).toHaveAttribute('target', '_blank')
+      // Marked as opening on the site, as polls is
+      expect(a.querySelector('.sidebar-external-icon svg')).not.toBeNull()
+    })
   })
 
   it('come after the links every node has', async () => {
@@ -359,6 +363,7 @@ describe('node links', () => {
     Array.from(document.querySelectorAll('.sidebar-node-links .sidebar-links-row')).map(
       (row) => row.textContent
     )
+  const sidebarNodeLinks = () => document.querySelector('.sidebar-node-links') as HTMLElement
   const links = () =>
     Array.from(document.querySelectorAll('.sidebar-node-links a')).map((a) => [
       a.textContent,
@@ -366,39 +371,60 @@ describe('node links', () => {
       a.getAttribute('target'),
     ])
 
-  it("link the node's lists on the site, each in a new tab", async () => {
+  it("open the node's stats and K here, and its other lists on the site in a new tab", async () => {
     await openNode({ node_children_count: '2' })
 
-    expect(rows()).toEqual(['stats|by_visit|by_K', 'K|my_K|given_K', 'commanders', 'polls'])
+    expect(rows()).toEqual(['polls', 'stats', 'K'])
     expect(links()).toEqual([
-      ['stats', 'https://kyberia.sk/id/500/1961037', '_blank'],
-      ['by_visit', 'https://kyberia.sk/id/500/748131', '_blank'],
-      ['by_K', 'https://kyberia.sk/id/500/1908499', '_blank'],
-      ['K', 'https://kyberia.sk/id/500/15', '_blank'],
-      ['my_K', 'https://kyberia.sk/id/500/1730933', '_blank'],
-      ['given_K', 'https://kyberia.sk/id/500/1760498', '_blank'],
-      ['commanders', 'https://kyberia.sk/id/500/2224463', '_blank'],
       ['polls', 'https://kyberia.sk/id/500/1549314', '_blank'],
+      ['stats', '#/stats/500', null],
+      ['K', '#/k/500', null],
     ])
   })
 
-  it('leave out the K lists for a node without children, as the site does', async () => {
+  it('leave out K for a node without children, as the site does', async () => {
     await openNode({ node_children_count: '0' })
 
-    expect(rows()).toEqual(['stats|by_visit|by_K', 'commanders', 'polls'])
+    expect(rows()).toEqual(['polls', 'stats'])
+  })
+
+  it('show the node of its K page, and close when the K is opened', async () => {
+    await openNode({ node_children_count: '2' })
+
+    await userEvent.click(within(sidebarNodeLinks()).getByRole('link', { name: 'K' }))
+
+    expect(await screen.findByRole('button', { name: 'my K' })).toBeInTheDocument()
+    expect(document.querySelector('.side-panel')).not.toHaveClass('open')
+    await openSidebar()
+    expect(document.querySelector('.side-panel-node .node-name')).toHaveTextContent('Some forum')
+  })
+
+  it('show the node of its stats page, and close when the stats are opened', async () => {
+    await openNode({})
+
+    await userEvent.click(screen.getByRole('link', { name: 'stats' }))
+
+    expect(await screen.findByLabelText('Filter users')).toBeInTheDocument()
+    expect(document.querySelector('.side-panel')).not.toHaveClass('open')
+    await openSidebar()
+    expect(document.querySelector('.side-panel-node .node-name')).toHaveTextContent('Some forum')
   })
 })
 
 describe('search link', () => {
-  it("opens the site's search in a new tab, from the bottom of the Home sidebar", async () => {
+  it("opens the app's search page from the bottom of the sidebar, and closes the sidebar", async () => {
     mockBackend({ replies })
     renderApp('/home')
     await openSidebar()
 
     const link = screen.getByRole('link', { name: /Search/ })
-    expect(link).toHaveAttribute('href', 'https://kyberia.sk/id/25')
-    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('href', '#/search')
+    expect(link).not.toHaveAttribute('target')
     expect(link.closest('.side-panel-footer')).not.toBeNull()
+
+    await userEvent.click(link)
+    expect(await screen.findByRole('searchbox', { name: 'Search for' })).toBeInTheDocument()
+    expect(document.querySelector('.side-panel.open')).toBeNull()
   })
 
   it('carries the same kind of icon as the settings link', async () => {
@@ -412,7 +438,7 @@ describe('search link', () => {
     }
   })
 
-  it('is left out of the sidebar of a node', async () => {
+  it('is in the sidebar of a node too, as settings is', async () => {
     mockBackend({
       nodes: { '500': nodeResponse({ node_id: '500', node_name: 'Some forum' }) },
     })
@@ -421,6 +447,8 @@ describe('search link', () => {
     await openSidebar()
 
     expect(screen.getByText('book')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Search/ })).not.toBeInTheDocument()
+    const link = screen.getByRole('link', { name: /Search/ })
+    expect(link).toHaveAttribute('href', '#/search')
+    expect(link.closest('.side-panel-footer')).not.toBeNull()
   })
 })

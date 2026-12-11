@@ -11,6 +11,8 @@ import type {
   RawNodeResponse,
   RawPeopleItem,
   RawReply,
+  RawVisitor,
+  RawSearchResult,
 } from '@/utils/parse'
 
 export const TEST_USER_ID = '1000'
@@ -108,6 +110,22 @@ export function rawKItems(n: number): RawKItem[] {
   )
 }
 
+export function rawSearchResult(overrides: Partial<RawSearchResult> = {}): RawSearchResult {
+  return {
+    node_id: '800',
+    node_name: 'found node',
+    node_content: 'found content',
+    node_creator: '2000',
+    node_creator_name: 'author',
+    node_created: '2026-03-01 10:00:00',
+    node_updated: null,
+    node_children_count: '0',
+    k: '0',
+    nl2br: '1',
+    ...overrides,
+  }
+}
+
 export function rawLastKItem(overrides: Partial<RawLastKItem> = {}): RawLastKItem {
   return {
     node_id: '700',
@@ -192,6 +210,21 @@ export function rawBookmarkCategory(
         lastVisit: '2026-03-05 10:00:00',
       },
     ],
+    ...overrides,
+  }
+}
+
+/** A user in a node's stats (templates/stats.*.tpl), as the server lists them. */
+export function rawVisitor(overrides: Partial<RawVisitor> = {}): RawVisitor {
+  return {
+    userId: '2000',
+    login: 'visitor',
+    lastVisit: '2026-03-05 10:00:00',
+    visits: '1',
+    unread: '0',
+    booked: false,
+    givenK: false,
+    permission: '',
     ...overrides,
   }
 }

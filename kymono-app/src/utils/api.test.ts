@@ -1,6 +1,13 @@
 import { deferred, jsonScript, mockBackend } from '@/test/mockBackend'
 import type { MockResponse } from '@/test/mockBackend'
-import { nodeResponse, rawKItems, rawMail, rawPerson, rawSubmission } from '@/test/fixtures'
+import {
+  nodeResponse,
+  rawKItems,
+  rawMail,
+  rawPerson,
+  rawSearchResult,
+  rawSubmission,
+} from '@/test/fixtures'
 import { config } from '@/config'
 import {
   fetchBookmarksData,
@@ -11,12 +18,13 @@ import {
   fetchMpnData,
   fetchNodeData,
   fetchPeopleData,
+  fetchSearch,
   giveKarma,
   submitComment,
   toggleBookmark,
 } from './api'
 
-const kPath = `${config.base}${config.templates.k}`
+const kPath = `/id/${config.kNodeId}/${config.templates.k}`
 const peoplePath = `${config.base}${config.templates.people}`
 
 describe('cached fetches', () => {
@@ -65,6 +73,12 @@ describe('cached fetches', () => {
 
     backend.on(kPath, () => ({ body: '<html>login required</html>' }))
     await expect(fetchKData()).rejects.toThrow('Failed to parse k data')
+  })
+
+  it('reads an empty K list, which the template prints as null', async () => {
+    mockBackend({ k: [] })
+
+    expect((await fetchKData()).items).toEqual([])
   })
 
   it('does not cache a failed request', async () => {
@@ -239,5 +253,38 @@ describe('forced refreshes', () => {
 
     expect(fresh.map((s) => s.id)).toEqual(['fresh'])
     expect((await fetchFriendsSubmissions()).map((s) => s.id)).toEqual(['fresh'])
+  })
+})
+
+describe('fetchSearch', () => {
+  const searchPath = `/id/${config.searchNodeId}/${config.templates.search}`
+
+  it("searches on the search node with what the site's form posts", async () => {
+    const backend = mockBackend({
+      searchable: [rawSearchResult({ node_id: '1', node_name: 'linux tips' })],
+      listingAmount: 32,
+    })
+
+    const page = await fetchSearch('linux', 'node_created')
+
+    expect(page.results.map((r) => r.id)).toEqual(['1'])
+    expect(page.listingAmount).toBe(32)
+    expect(backend.posts(searchPath)).toHaveLength(1)
+    expect(backend.posts(searchPath)[0].form).toEqual({
+      search: 'linux',
+      order_by: 'node_created',
+      template_event: 'search',
+    })
+  })
+
+  it('finds nothing when the template prints null', async () => {
+    mockBackend({ searchable: [] })
+    expect((await fetchSearch('nothing', 'default')).results).toEqual([])
+  })
+
+  it('fails when the page has no results in it, as for a reader who is not signed in', async () => {
+    const backend = mockBackend()
+    backend.on(searchPath, () => ({ body: '<html><body>login</body></html>' }))
+    await expect(fetchSearch('linux', 'default')).rejects.toThrow('Failed to parse search results')
   })
 })

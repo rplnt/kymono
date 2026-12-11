@@ -188,7 +188,7 @@ export function Bookmarks() {
   }
 
   return (
-    <div>
+    <div className="bookmarks-page">
       <input
         type="search"
         className="book-filter"
@@ -199,14 +199,22 @@ export function Bookmarks() {
       />
 
       <div className="filter-menu">
-        <span>Show</span>
-        <button className="btn btn-filter" onClick={toggleNewFilter}>
-          {showNewOnly ? 'NEW' : 'ALL'}
-        </button>
-        <span>visited in</span>
-        <button className="btn btn-filter" onClick={cycleTimeRange}>
-          {currentTimeRange.label}
-        </button>
+        {/* Each label stays with its button when the row wraps */}
+        <span className="filter-pair">
+          show
+          <button
+            className={`reply-submit book-new${showNewOnly ? ' active' : ''}`}
+            onClick={toggleNewFilter}
+          >
+            {showNewOnly ? 'NEW' : 'ALL'}
+          </button>
+        </span>
+        <span className="filter-pair">
+          visited in
+          <button className="reply-submit" onClick={cycleTimeRange}>
+            {currentTimeRange.label}
+          </button>
+        </span>
       </div>
 
       {visibleData.map((cat, catIndex) => (

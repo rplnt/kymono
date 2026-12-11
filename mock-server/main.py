@@ -167,6 +167,153 @@ def filtered(html: str, search_type: str, search: str) -> str:
     return rewrite_node_json(html, keep_matches)
 
 
+K_TEMPLATE = "9353808"
+# The site's K page: there the K template lists site-wide K, anywhere else the node's own
+K_NODE = "15"
+# Page size of a node's K: small, so that the saved list runs to a few pages
+K_LISTING_AMOUNT = 5
+# The saved K list: the page of the template the K page was served by before
+K_SAVED = HTML_DIR / "base" / "9301229.html"
+K_JSON = re.compile(r'<script[^>]*id="kymono\.k"[^>]*>([\s\S]*?)</script>', re.IGNORECASE)
+
+
+def json_script(script_id: str, payload: object) -> str:
+    """A payload the way the templates embed it."""
+    # PHP escapes "/" too, which keeps a payload from closing the script tag early
+    data = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+    return f'<script type="application/json" id="{script_id}">\n{data}\n</script>\n'
+
+
+def saved_k_items() -> list[dict]:
+    """The K items of the saved K page, or none without one."""
+    if not K_SAVED.exists():
+        return []
+    match = K_JSON.search(K_SAVED.read_text(encoding="utf-8"))
+    return (json.loads(match.group(1)) or []) if match else []
+
+
+def saved_node(node_id: str) -> dict | None:
+    """The node of its saved node page, as configured in this run."""
+    file_path = HTML_DIR / "nodes" / node_id / "9300812.html"
+    if not file_path.exists():
+        return None
+    match = NODE_JSON.search(with_configuration(node_id, file_path.read_text(encoding="utf-8")))
+    return json.loads(match.group(2))["node"] if match else None
+
+
+def k_page(node_id: str, fields: dict[str, str]) -> Response:
+    """What the K template answers: a saved page of it if there is one, otherwise made from
+    the saved K list. On the K node that is all of the list. On another node it is a page of
+    the asked-for K (k_type), with stand-ins for my_K (every third item) and given_K (every
+    fourth, from the second, marked given), paged by K_LISTING_AMOUNT from get_children_offset.
+    """
+    saved = HTML_DIR / "nodes" / node_id / f"{K_TEMPLATE}.html"
+    if saved.exists():
+        return HTMLResponse(content=saved.read_text(encoding="utf-8"))
+
+    items = saved_k_items()
+    if node_id == K_NODE:
+        node = {"node_id": K_NODE, "node_name": "K", "node_parent": "0", "node_creator": "0"}
+        k_type, offset, listed = "", 0, items
+    else:
+        node = saved_node(node_id)
+        if node is None:
+            raise HTTPException(status_code=404, detail=f"Node {node_id} not found")
+        k_type = fields.get("k_type", "")
+        if k_type not in ("my_k", "given_k"):
+            k_type = ""
+        lists = {
+            "": items,
+            "my_k": items[::3],
+            "given_k": [{**item, "given_k": "yes"} for item in items[1::4]],
+        }
+        raw_offset = fields.get("get_children_offset", "")
+        offset = int(raw_offset) if raw_offset.isdigit() else 0
+        listed = lists[k_type][offset : offset + K_LISTING_AMOUNT]
+
+    print(f"MOCK K: /id/{node_id} k_type={k_type or 'k'} offset={offset} -> {len(listed)} items")
+    meta = {
+        "node": node,
+        "nodeImageUrl": "",
+        "creatorImageUrl": "",
+        "kType": k_type,
+        "listing_amount": K_LISTING_AMOUNT,
+        "offset": offset,
+    }
+    # The template prints an empty list as null, as json_encode does with what get_k leaves
+    body = (
+        json_script("kymono.k", listed or None)
+        + json_script("kymono.kNode", meta)
+        + json_script("kymono.anticsrf", "mock-anticsrf")
+    )
+    return HTMLResponse(content=f"<html><body>\n{body}</body></html>")
+
+
+SEARCH_TEMPLATE = "9353972"
+# The site's search node: the search template is used on it
+SEARCH_NODE = "25"
+# Results of one search: small, so that a search fills a page and says so
+SEARCH_LISTING_AMOUNT = 10
+SEARCH_FIELDS = (
+    "node_id",
+    "node_name",
+    "node_content",
+    "node_creator",
+    "node_created",
+    "node_updated",
+    "node_children_count",
+    "k",
+    "nl2br",
+)
+
+
+def searchable() -> list[dict]:
+    """What a search looks through: the saved K list, and the saved nodes with their children,
+    each once, as rows of the site's search (node fields and the creator's name only)."""
+    rows: dict[str, dict] = {}
+
+    def add(raw: dict, creator_name: str | None) -> None:
+        if raw.get("node_id") and raw["node_id"] not in rows:
+            row = {field: raw.get(field) for field in SEARCH_FIELDS}
+            rows[raw["node_id"]] = {**row, "node_creator_name": creator_name or ""}
+
+    for item in saved_k_items():
+        add(item, item.get("creator"))
+    for file_path in sorted((HTML_DIR / "nodes").glob("*/9300812.html")):
+        match = NODE_JSON.search(file_path.read_text(encoding="utf-8"))
+        if not match:
+            continue
+        data = json.loads(match.group(2))
+        add(data["node"], data["node"].get("node_creator_name") or data["node"].get("owner"))
+        for child in data.get("children") or []:
+            add(child, child.get("login"))
+    return list(rows.values())
+
+
+def search_page(fields: dict[str, str]) -> Response:
+    """What the search template answers: one page of what has every word searched for in its
+    title or content, by order_by (K and created; default and views as found), or null for
+    none and for less than 2 characters."""
+    query = fields.get("search", "")
+    order = fields.get("order_by", "")
+    results: list[dict] | None = None
+    if len(re.sub(r"\s", "", query)) >= 2:
+        words = query.lower().split()
+        found = [
+            row
+            for row in searchable()
+            if all(w in f"{row['node_name']}\n{row['node_content']}".lower() for w in words)
+        ]
+        if order == "k":
+            found.sort(key=lambda row: int(row.get("k") or 0), reverse=True)
+        elif order == "node_created":
+            found.sort(key=lambda row: row.get("node_created") or "", reverse=True)
+        results = found[:SEARCH_LISTING_AMOUNT] or None
+    print(f"MOCK SEARCH: {query!r} order_by={order} -> {len(results or [])} results")
+    body = json_script("kymono.search", {"listing_amount": SEARCH_LISTING_AMOUNT, "results": results})
+    return HTMLResponse(content=f"<html><body>\n{body}</body></html>")
+
+
 # How long the proxy waits for the target, in seconds. httpx gives up after 5 unless told
 # otherwise, which a filter over a long thread can take longer than.
 PROXY_TIMEOUT_S = 10.0
@@ -252,6 +399,9 @@ async def get_node_template(node_id: str, template_id: str, request: Request) ->
     if PROXY_MODE:
         return await proxy_request(f"/id/{node_id}/{template_id}")
 
+    if template_id == K_TEMPLATE:
+        return k_page(node_id, {})
+
     # The mail node shown through the app's mail template: the same mail, now read
     if node_id == MAIL_NODE and template_id == MAIL_TEMPLATE:
         mail_path = HTML_DIR / "base" / f"{template_id}.html"
@@ -278,6 +428,12 @@ async def post_node_with_template(node_id: str, template_id: str, request: Reque
         return await proxy_post(f"/id/{node_id}/{template_id}", body, content_type)
 
     fields = form_fields(await request.body(), request.headers.get("content-type", ""))
+
+    if template_id == K_TEMPLATE:
+        return k_page(node_id, fields)
+
+    if node_id == SEARCH_NODE and template_id == SEARCH_TEMPLATE:
+        return search_page(fields)
 
     # The filter of a node's children: its saved page, with the children that match
     if fields.get("template_event") == "filter_by":

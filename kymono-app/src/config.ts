@@ -18,35 +18,22 @@ export const config = {
     people: '9302170',
     replies: '9302167',
     node: '9300812',
-    k: '9301229',
+    k: '9353808',
     friendsSubmissions: '9301246',
     mail: '9301411',
     lastK: '9301400',
     configure: '9352953',
+    stats: '9353796',
+    search: '9353972',
   },
   /**
-   * The site's own views of a node, in the rows its sidebar shows them in. A row marked
-   * `needsChildren` lists the node's children, so it is left out when there are none.
+   * The site's own views of a node, in the rows its sidebar shows them in.
+   * The site's stats, by_visit, by_K and commanders are replaced by the app's own stats,
+   * its K, my_K and given_K by the app's own K of the node.
    */
-  nodeLists: [
-    {
-      links: [
-        { label: 'stats', template: '1961037' },
-        { label: 'by_visit', template: '748131' },
-        { label: 'by_K', template: '1908499' },
-      ],
-    },
-    {
-      needsChildren: true,
-      links: [
-        { label: 'K', template: '15' },
-        { label: 'my_K', template: '1730933' },
-        { label: 'given_K', template: '1760498' },
-      ],
-    },
-    { links: [{ label: 'commanders', template: '2224463' }] },
-    { links: [{ label: 'polls', template: '1549314' }] },
-  ] as { needsChildren?: boolean; links: { label: string; template: string }[] }[],
+  nodeLists: [{ links: [{ label: 'polls', template: '1549314' }] }] as {
+    links: { label: string; template: string }[]
+  }[],
   /** The site's own views of what a user did, as its sidebar lists them for a user node. */
   userLists: [
     { label: 'movement', template: '1911535' },
@@ -57,7 +44,9 @@ export const config = {
     { label: 'datas', template: '1757626' },
     { label: 'K', template: '1752584' },
   ],
-  /** The site's search. Not built here, so it is linked on the site. */
+  /** The site's K page. The K template lists site-wide K there, and a node's own K anywhere else. */
+  kNodeId: '15',
+  /** The site's search node: the search template is used on it, as the site's search page is. */
   searchNodeId: '25',
   /** The site's mail. Mail is sent to it, and showing it is what marks mail read. */
   mailNodeId: '24',
@@ -120,6 +109,7 @@ export const CONFIG_PATHS = {
   RESPONSIVE_YOUTUBE: 'global.responsiveYoutube',
   RESPONSIVE_IMAGES: 'global.responsiveImages',
   IMAGE_TAP: 'global.imageTap',
+  PAGE_WIDTH: 'global.pageWidth',
   HOT_NODES_ENABLED: 'home.hotNodesEnabled',
   HOT_NODES_ORDER: 'home.hotNodesOrder',
   FRESH_K_ENABLED: 'home.freshKEnabled',
@@ -127,6 +117,9 @@ export const CONFIG_PATHS = {
   TWO_COLUMN_LAYOUT: 'home.twoColumnLayout',
   PULL_TO_REFRESH: 'global.pullToRefresh',
 } as const
+
+/** How wide the pages are on a large screen: the whole column, or a narrower one centred */
+export type PageWidth = 'wide' | 'narrow'
 
 /** What a tap on an image in user-authored content does */
 export type ImageTapMode = 'viewer' | 'menu' | 'off'
@@ -150,6 +143,7 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = {
   [CONFIG_PATHS.RESPONSIVE_YOUTUBE]: true,
   [CONFIG_PATHS.RESPONSIVE_IMAGES]: true,
   [CONFIG_PATHS.IMAGE_TAP]: 'viewer',
+  [CONFIG_PATHS.PAGE_WIDTH]: 'wide',
   [CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED]: true,
   [CONFIG_PATHS.MPN_ENABLED]: true,
   [CONFIG_PATHS.FRIENDS_SUBMISSIONS_ENABLED]: true,

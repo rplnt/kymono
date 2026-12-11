@@ -1,4 +1,11 @@
-import { rawBookmarkCategory, rawChild, rawKItem, rawNode, rawPerson } from '@/test/fixtures'
+import {
+  rawBookmarkCategory,
+  rawChild,
+  rawKItem,
+  rawNode,
+  rawPerson,
+  rawSearchResult,
+} from '@/test/fixtures'
 import {
   getImageUrl,
   parseBookmarksJson,
@@ -7,6 +14,8 @@ import {
   parseMpnJson,
   parseNodeJson,
   parsePeopleUsers,
+  parseSearchJson,
+  parseSearchResult,
 } from './parse'
 
 describe('getImageUrl', () => {
@@ -189,6 +198,77 @@ describe('parseKItem', () => {
       owner: 'someone',
       parentName: 'P',
       karma: 7,
+    })
+  })
+})
+
+describe('parseSearchResult', () => {
+  it("reads a result of the site's search", () => {
+    const r = parseSearchResult(
+      rawSearchResult({
+        node_id: '1848651',
+        node_name: 'thus spoke someone in \'<font color="orange">HARDWARE</font> :::\'',
+        node_content: 'prvy riadok<br>druhy &lt;3',
+        node_creator: '1203863',
+        node_creator_name: 'someone',
+        node_created: '2005-08-12 13:56:55',
+        node_updated: null,
+        node_children_count: '43',
+        k: '29',
+      })
+    )
+    expect(r).toMatchObject({
+      id: '1848651',
+      name: "thus spoke someone in 'HARDWARE :::'",
+      text: 'prvy riadok druhy <3',
+      creatorId: '1203863',
+      owner: 'someone',
+      updatedAt: null,
+      karma: 29,
+      childrenCount: 43,
+    })
+    expect(r.createdAt).toEqual(new Date(2005, 7, 12, 13, 56, 55))
+    expect(r.creatorImageUrl).toMatch(/\/images\/nodes\/1\/2\/1203863\.gif$/)
+  })
+
+  it('reads a node that is a whole page as the text it shows, without its title or scripts', () => {
+    const r = parseSearchResult(
+      rawSearchResult({
+        node_content:
+          '<html>\r\n<head><title>{$node.node_name}</title><style>a {color: red}</style></head>\r\n<body><div class="t1">main</div><script>alert(1)</script><p>last</p></body></html>',
+      })
+    )
+    expect(r.text).toBe('main last')
+  })
+
+  it('takes the last change for the date of a node without one, and never a date of zeroes', () => {
+    const noCreated = parseSearchResult(
+      rawSearchResult({ node_created: null, node_updated: '2010-11-01 13:08:50' })
+    )
+    expect(noCreated.createdAt).toEqual(new Date(2010, 10, 1, 13, 8, 50))
+    expect(noCreated.updatedAt).toBeNull()
+
+    const zeroes = parseSearchResult(
+      rawSearchResult({ node_created: '2005-06-16 21:48:15', node_updated: '0000-00-00 00:00:00' })
+    )
+    expect(zeroes.updatedAt).toBeNull()
+
+    expect(parseSearchResult(rawSearchResult({ node_created: null })).createdAt).toBeNull()
+  })
+
+  it('reads results printed as an object, as json_encode prints an array with other keys', () => {
+    const page = parseSearchJson({
+      listing_amount: 32,
+      results: { '5': rawSearchResult({ node_id: '5' }), '9': rawSearchResult({ node_id: '9' }) },
+    })
+    expect(page.results.map((r) => r.id)).toEqual(['5', '9'])
+    expect(parseSearchJson({ listing_amount: 32, results: false }).results).toEqual([])
+  })
+
+  it('reads no results, which the template prints as null', () => {
+    expect(parseSearchJson({ listing_amount: '32', results: null })).toEqual({
+      results: [],
+      listingAmount: 32,
     })
   })
 })

@@ -12,6 +12,7 @@ import type { LatestReply, NodeData, Person } from '@/types'
 
 import { SIDEBAR_LOADED_KEY as LAST_LOADED_KEY } from '@/utils/configStorage'
 import { isConfigurePath, isNodePath } from '@/utils/nodePath'
+import { ExternalLinkIcon } from '@/components/ExternalLinkIcon'
 
 interface SidePanelProps {
   isOpen: boolean
@@ -41,7 +42,7 @@ function getAncestorIndent(index: number): number {
 const canConfigure = (node: NodeData, userId: string | null) =>
   node.creatorId === userId || node.permission === 'master' || node.permission === 'op'
 
-/** A view of a node that exists only on the site: opens there, in a new tab. */
+/** A view of a node that exists only on the site: opens there, in a new tab, and says so by its icon. */
 function SiteLink({
   nodeId,
   template,
@@ -58,6 +59,9 @@ function SiteLink({
       rel="noopener noreferrer"
     >
       {children}
+      <span className="sidebar-external-icon" aria-hidden="true">
+        <ExternalLinkIcon size={11} />
+      </span>
     </a>
   )
 }
@@ -290,22 +294,33 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
                 </NavLink>
               )}
 
-              {/* The node's lists: not built here yet, so they open on the site */}
+              {/* The node's lists: those not built here yet open on the site, then its stats and K here */}
               <div className="sidebar-links sidebar-node-links">
-                {config.nodeLists
-                  .filter((row) => !row.needsChildren || currentNode.childrenCount > 0)
-                  .map((row) => (
-                    <div key={row.links[0].template} className="sidebar-links-row">
-                      {row.links.map(({ label, template }, i) => (
-                        <Fragment key={template}>
-                          {i > 0 && <span className="sidebar-links-sep">|</span>}
-                          <SiteLink nodeId={currentNode.id} template={template}>
-                            {label}
-                          </SiteLink>
-                        </Fragment>
-                      ))}
-                    </div>
-                  ))}
+                {config.nodeLists.map((row) => (
+                  <div key={row.links[0].template} className="sidebar-links-row">
+                    {row.links.map(({ label, template }, i) => (
+                      <Fragment key={template}>
+                        {i > 0 && <span className="sidebar-links-sep">|</span>}
+                        <SiteLink nodeId={currentNode.id} template={template}>
+                          {label}
+                        </SiteLink>
+                      </Fragment>
+                    ))}
+                  </div>
+                ))}
+                <div className="sidebar-links-row">
+                  <NavLink to={`/stats/${currentNode.id}`} onClick={onClose}>
+                    stats
+                  </NavLink>
+                </div>
+                {/* K is of the node's subtree, so a node without children has none to list */}
+                {currentNode.childrenCount > 0 && (
+                  <div className="sidebar-links-row">
+                    <NavLink to={`/k/${currentNode.id}`} onClick={onClose}>
+                      K
+                    </NavLink>
+                  </div>
+                )}
               </div>
 
               {/* And a user's own */}
@@ -330,18 +345,10 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
           {showLists && <PeopleList people={people} onNavigate={onClose} />}
         </div>
         <div className="side-panel-footer">
-          {/* Search is not built here yet, so it opens on the site */}
-          {showLists && (
-            <a
-              href={`${config.externalBase}/id/${config.searchNodeId}`}
-              className="side-panel-link"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <SearchIcon />
-              Search
-            </a>
-          )}
+          <NavLink to="/search" className="side-panel-link" onClick={onClose}>
+            <SearchIcon />
+            Search
+          </NavLink>
           <NavLink to="/settings" className="side-panel-link" onClick={onClose}>
             <SettingsIcon />
             Settings
