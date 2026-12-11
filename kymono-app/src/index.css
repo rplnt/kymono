@@ -3524,3 +3524,330 @@ a {
 .stats-row.level-ban .stats-login {
   opacity: 0.55;
 }
+
+/* The site's search: searches as terms, their results mixed */
+.search-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 800px;
+  padding: var(--space-2) var(--space-3);
+}
+
+.search-form .k-tabs {
+  margin: var(--space-1) 0 0;
+}
+
+.search-form .k-tab:first-child {
+  padding-left: 0;
+}
+
+.search-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.search-term-list {
+  display: contents;
+  list-style: none;
+}
+
+/* A term: its words and order (a tap changes the order), how many it found, and a × */
+.search-term {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 1px solid var(--color-phosphor-dim);
+  border-radius: var(--radius-soft);
+  background: var(--color-phosphor-glow);
+  font-size: var(--font-size-xs);
+}
+
+.search-term.loading {
+  border-style: dashed;
+}
+
+.search-term.failed {
+  border-color: var(--color-error-dim);
+  background: none;
+}
+
+.search-term > * {
+  padding: 3px var(--space-2);
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--color-text-secondary);
+}
+
+.search-term-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-right: var(--space-1);
+  cursor: pointer;
+}
+
+.search-term-query {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-phosphor-bright);
+}
+
+.search-term-main:hover .search-term-query,
+.search-term-main:hover .search-term-order {
+  color: var(--color-phosphor);
+}
+
+.search-term-count {
+  padding-left: var(--space-1);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.search-term.failed .search-term-count {
+  color: var(--color-error);
+}
+
+.search-term-remove {
+  border-left: 1px solid var(--color-phosphor-dim) !important;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.search-term-remove:hover {
+  color: var(--color-error);
+}
+
+.search-clear {
+  padding: var(--space-1) 0;
+}
+
+.search-error {
+  font-size: var(--font-size-sm);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.search-count {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.search-count-text {
+  flex: 1;
+}
+
+/* The two sets in the count, what any search found and what all found: the one shown is lit */
+.search-set {
+  padding: var(--space-1) 0;
+  color: var(--color-text-muted);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+/* Only a shade lighter than the rest of the count, and not underlined: it is not a link now */
+.search-set.active {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+
+.reply-submit.search-filter-toggle.active,
+.reply-submit.search-filter-toggle.active:hover {
+  border-color: var(--color-border-soft);
+  background: var(--color-phosphor-glow);
+  color: var(--color-phosphor-bright);
+}
+
+.search-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.search-filter .child-filter {
+  flex: 1;
+  margin-bottom: 0;
+  /* Not smaller: a phone zooms into a field with smaller text */
+  font-size: var(--font-size-base);
+}
+
+/* The sort: one line of small tabs, always there */
+.search-sort {
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.search-sort-label {
+  margin-right: var(--space-1);
+}
+
+.search-sort .k-tab {
+  padding: var(--space-1) 6px;
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.search-capped {
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--color-phosphor-dim);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.search-results {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* A result as a comment is shown: a header with the title and who wrote it, the content under it */
+.search-result {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+.search-result-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-bg-header);
+  border-left: 1px solid var(--color-line);
+  border-radius: 0 4px 0 0;
+}
+
+.search-result-line,
+.search-result-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.search-result-title {
+  flex: 1;
+}
+
+.search-result-k {
+  flex: none;
+  font-size: var(--font-size-xs);
+}
+
+.search-result-meta {
+  flex-wrap: wrap;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.search-result-meta .comment-date {
+  font-size: inherit;
+}
+
+/* Five lines of the content, from a little before what was looked for */
+.search-result-snippet {
+  padding: var(--space-1) var(--space-2);
+  border-left: 1px solid var(--color-line);
+  -webkit-user-select: text;
+  user-select: text;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-xs);
+  color: var(--color-phosphor-dim);
+}
+
+.search-hit {
+  color: var(--color-phosphor-bright);
+  text-decoration: underline;
+  text-decoration-color: var(--color-phosphor-dim);
+  text-underline-offset: 2px;
+}
+
+.search-result mark {
+  background: var(--color-phosphor-dim);
+  color: #fff;
+  padding: 0 1px;
+}
+
+/* Which of the terms found a result: one tick each, in the order of the terms. At the
+   right end of the line, so that they line up from row to row */
+.search-ticks {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  align-self: center;
+}
+
+.search-tick {
+  width: 2px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--color-line);
+}
+
+.search-tick.on {
+  background: var(--color-phosphor-bright);
+  box-shadow: 0 0 4px var(--color-phosphor-dim);
+}
+
+.search-recent ul {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-1) 0 0;
+}
+
+.search-recent h2 {
+  font-weight: normal;
+}
+
+.search-recent-row {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--color-bg-surface);
+}
+
+.search-recent-search {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3) 0;
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.search-recent-search:hover {
+  color: var(--color-phosphor);
+}
+
+.search-recent-plus,
+.search-recent-order {
+  color: var(--color-text-muted);
+}
+
+.search-recent-forget {
+  padding: var(--space-3) var(--space-2);
+  color: var(--color-text-muted);
+}

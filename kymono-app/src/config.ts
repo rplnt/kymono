@@ -24,6 +24,7 @@ export const config = {
     lastK: '9301400',
     configure: '9352953',
     stats: '9353796',
+    search: '9353972',
   },
   /**
    * The site's own views of a node, in the rows its sidebar shows them in.
@@ -45,7 +46,7 @@ export const config = {
   ],
   /** The site's K page. The K template lists site-wide K there, and a node's own K anywhere else. */
   kNodeId: '15',
-  /** The site's search. Not built here, so it is linked on the site. */
+  /** The site's search node: the search template is used on it, as the site's search page is. */
   searchNodeId: '25',
   /** The site's mail. Mail is sent to it, and showing it is what marks mail read. */
   mailNodeId: '24',

@@ -14,6 +14,8 @@ import type {
   LatestReply,
   FriendSubmission,
   MailMessage,
+  SearchPage,
+  SearchResult,
 } from '@/types'
 import { config } from '@/config'
 import { parseServerDate, parseVisitDate } from './date'
@@ -23,6 +25,7 @@ import {
   sanitizeHtmlWithText,
   applyNl2br,
   localizeKyberiaLinks,
+  htmlToText,
 } from './html'
 
 export function getImageUrl(nodeId: string): string {
@@ -510,5 +513,71 @@ export function parseMailMessage(raw: RawMailMessage): MailMessage {
     text: raw.mail_text,
     timestamp: raw.mail_timestamp,
     read: raw.mail_read === 'yes',
+  }
+}
+
+/** A row of the site's search: node fields only, as its get_search gives them. */
+export interface RawSearchResult {
+  node_id: string
+  node_name: string
+  node_content: string
+  node_creator: string
+  node_creator_name?: string
+  /** Missing (null) on some old nodes */
+  node_created: string | null
+  /** null, or all zeroes, when never changed */
+  node_updated: string | null
+  node_children_count?: string | number
+  k?: string | number
+  nl2br?: string | number
+}
+
+/**
+ * What templates/search.*.tpl emits: the page size, and the results (null for none). An
+ * older template printed get_search whole, which json_encode makes an object, not a list,
+ * when its keys are not 0, 1, 2…
+ */
+export interface RawSearchResponse {
+  listing_amount: string | number
+  results: RawSearchResult[] | Record<string, RawSearchResult> | null | false
+}
+
+/** The results as a list, whatever the template printed them as */
+function searchRows(results: RawSearchResponse['results']): RawSearchResult[] {
+  if (Array.isArray(results)) return results
+  // An object's rows, though numeric keys come in their own order, not the server's
+  if (results && typeof results === 'object') return Object.values(results)
+  return []
+}
+
+/** A date the server gave, or null for none: a missing one, all zeroes, or one that does not parse. */
+function knownDate(value: string | null | undefined): Date | null {
+  if (!value || value.startsWith('0000')) return null
+  const date = parseServerDate(value)
+  return isNaN(date.getTime()) ? null : date
+}
+
+export function parseSearchResult(raw: RawSearchResult): SearchResult {
+  const created = knownDate(raw.node_created)
+  const updated = knownDate(raw.node_updated)
+  return {
+    id: raw.node_id,
+    name: stripHtml(raw.node_name || ''),
+    text: htmlToText(raw.node_content || ''),
+    creatorId: raw.node_creator,
+    owner: raw.node_creator_name || '',
+    // Without a creation date, the last change is the best there is
+    createdAt: created ?? updated,
+    updatedAt: created ? updated : null,
+    karma: toInt(raw.k),
+    childrenCount: toInt(raw.node_children_count),
+    creatorImageUrl: getImageUrl(raw.node_creator),
+  }
+}
+
+export function parseSearchJson(raw: RawSearchResponse): SearchPage {
+  return {
+    results: searchRows(raw.results).map(parseSearchResult),
+    listingAmount: toInt(raw.listing_amount),
   }
 }

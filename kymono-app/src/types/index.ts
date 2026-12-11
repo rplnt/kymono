@@ -216,6 +216,30 @@ export interface KItem {
   givenK: boolean
 }
 
+/** The orders the site's search can give its results in, as its form names them. */
+export type SearchOrder = 'default' | 'k' | 'node_views' | 'node_created'
+
+/** A node the site's search found. */
+export interface SearchResult {
+  id: string
+  name: string
+  /** The content as plain text, all of it: it is filtered by, and a part around a match is shown */
+  text: string
+  creatorId: string
+  owner: string
+  createdAt: Date | null
+  updatedAt: Date | null
+  karma: number
+  childrenCount: number
+  creatorImageUrl: string
+}
+
+/** One request to the site's search: one page of results, as many as the reader's listing amount. */
+export interface SearchPage {
+  results: SearchResult[]
+  listingAmount: number
+}
+
 /** Which K of a node's subtree: all of it, the reader's own (my_K), or what the reader gave (given_K). */
 export type NodeKType = 'k' | 'my_k' | 'given_k'
 

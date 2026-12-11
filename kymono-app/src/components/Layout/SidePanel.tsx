@@ -42,7 +42,7 @@ function getAncestorIndent(index: number): number {
 const canConfigure = (node: NodeData, userId: string | null) =>
   node.creatorId === userId || node.permission === 'master' || node.permission === 'op'
 
-/** A view of a node that exists only on the site: opens there, in a new tab. */
+/** A view of a node that exists only on the site: opens there, in a new tab, and says so by its icon. */
 function SiteLink({
   nodeId,
   template,
@@ -59,6 +59,9 @@ function SiteLink({
       rel="noopener noreferrer"
     >
       {children}
+      <span className="sidebar-external-icon" aria-hidden="true">
+        <ExternalLinkIcon size={11} />
+      </span>
     </a>
   )
 }
@@ -300,9 +303,6 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
                         {i > 0 && <span className="sidebar-links-sep">|</span>}
                         <SiteLink nodeId={currentNode.id} template={template}>
                           {label}
-                          <span className="sidebar-external-icon" aria-hidden="true">
-                            <ExternalLinkIcon size={11} />
-                          </span>
                         </SiteLink>
                       </Fragment>
                     ))}
@@ -345,18 +345,10 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
           {showLists && <PeopleList people={people} onNavigate={onClose} />}
         </div>
         <div className="side-panel-footer">
-          {/* Search is not built here yet, so it opens on the site */}
-          {showLists && (
-            <a
-              href={`${config.externalBase}/id/${config.searchNodeId}`}
-              className="side-panel-link"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <SearchIcon />
-              Search
-            </a>
-          )}
+          <NavLink to="/search" className="side-panel-link" onClick={onClose}>
+            <SearchIcon />
+            Search
+          </NavLink>
           <NavLink to="/settings" className="side-panel-link" onClick={onClose}>
             <SettingsIcon />
             Settings

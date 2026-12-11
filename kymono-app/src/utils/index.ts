@@ -15,6 +15,7 @@ export {
   fetchNodeConfiguration,
   fetchNodeStats,
   fetchNodeK,
+  fetchSearch,
   updateNodeTitle,
   updateNodeContent,
   moveNodeToBin,

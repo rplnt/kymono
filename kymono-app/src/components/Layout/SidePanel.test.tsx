@@ -325,7 +325,11 @@ describe('user links', () => {
       ['datas', 'https://kyberia.sk/id/3000/1757626'],
       ['K', 'https://kyberia.sk/id/3000/1752584'],
     ])
-    links.forEach((a) => expect(a).toHaveAttribute('target', '_blank'))
+    links.forEach((a) => {
+      expect(a).toHaveAttribute('target', '_blank')
+      // Marked as opening on the site, as polls is
+      expect(a.querySelector('.sidebar-external-icon svg')).not.toBeNull()
+    })
   })
 
   it('come after the links every node has', async () => {
@@ -408,15 +412,19 @@ describe('node links', () => {
 })
 
 describe('search link', () => {
-  it("opens the site's search in a new tab, from the bottom of the Home sidebar", async () => {
+  it("opens the app's search page from the bottom of the sidebar, and closes the sidebar", async () => {
     mockBackend({ replies })
     renderApp('/home')
     await openSidebar()
 
     const link = screen.getByRole('link', { name: /Search/ })
-    expect(link).toHaveAttribute('href', 'https://kyberia.sk/id/25')
-    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('href', '#/search')
+    expect(link).not.toHaveAttribute('target')
     expect(link.closest('.side-panel-footer')).not.toBeNull()
+
+    await userEvent.click(link)
+    expect(await screen.findByRole('searchbox', { name: 'Search for' })).toBeInTheDocument()
+    expect(document.querySelector('.side-panel.open')).toBeNull()
   })
 
   it('carries the same kind of icon as the settings link', async () => {
@@ -430,7 +438,7 @@ describe('search link', () => {
     }
   })
 
-  it('is left out of the sidebar of a node', async () => {
+  it('is in the sidebar of a node too, as settings is', async () => {
     mockBackend({
       nodes: { '500': nodeResponse({ node_id: '500', node_name: 'Some forum' }) },
     })
@@ -439,6 +447,8 @@ describe('search link', () => {
     await openSidebar()
 
     expect(screen.getByText('book')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Search/ })).not.toBeInTheDocument()
+    const link = screen.getByRole('link', { name: /Search/ })
+    expect(link).toHaveAttribute('href', '#/search')
+    expect(link.closest('.side-panel-footer')).not.toBeNull()
   })
 })

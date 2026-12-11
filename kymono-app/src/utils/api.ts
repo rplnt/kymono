@@ -12,6 +12,8 @@ import type {
   KItem,
   FriendSubmission,
   MailMessage,
+  SearchOrder,
+  SearchPage,
 } from '@/types'
 import { config } from '@/config'
 import {
@@ -28,6 +30,7 @@ import {
   parseReply,
   parseSubmission,
   parseMailMessage,
+  parseSearchJson,
 } from './parse'
 import { parseServerDate } from './date'
 import type { FilterQuery } from './nodeFilter'
@@ -43,6 +46,7 @@ import type {
   RawReply,
   RawFriendSubmission,
   RawMailMessage,
+  RawSearchResponse,
 } from './parse'
 
 export { stripHtml, sanitizeMailHtml } from './html'
@@ -454,6 +458,25 @@ export async function fetchNodeK(nodeId: string, kType: NodeKType, offset = 0): 
     throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node K')
   }
   return parseNodeKJson(meta, extractJson<RawKItem[]>(html, 'kymono.k'), extractAnticsrf(html))
+}
+
+/**
+ * One search, as the site's search page makes it: on its node, with what its form posts.
+ * The server gives one page of results, as many as the reader's listing amount; there is no paging.
+ */
+export async function fetchSearch(query: string, order: SearchOrder): Promise<SearchPage> {
+  const html = await fetchPage(
+    `${config.apiBase}/id/${config.searchNodeId}/${config.templates.search}`,
+    {
+      method: 'POST',
+      body: formBody({ search: query, order_by: order, template_event: 'search' }),
+    }
+  )
+  const raw = extractJson<RawSearchResponse>(html, 'kymono.search')
+  if (!raw) {
+    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse search results')
+  }
+  return parseSearchJson(raw)
 }
 
 // ---------------------------------------------------------------------------
