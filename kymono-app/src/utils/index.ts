@@ -14,6 +14,7 @@ export {
   fetchFilteredChildren,
   fetchNodeConfiguration,
   fetchNodeStats,
+  fetchNodeK,
   updateNodeTitle,
   updateNodeContent,
   moveNodeToBin,

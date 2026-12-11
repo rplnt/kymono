@@ -13,6 +13,7 @@ import {
   Module,
   Starred,
   Stats,
+  NodeK,
 } from '@/pages'
 import { ConfigProvider, NodeProvider, FriendsProvider, UserProvider, useConfig } from '@/contexts'
 import { config, CONFIG_PATHS } from '@/config'
@@ -97,6 +98,7 @@ function App() {
                     <Route path="id/:nodeId" element={<Node />} />
                     <Route path="configure/:nodeId" element={<Configure />} />
                     <Route path="stats/:nodeId" element={<Stats />} />
+                    <Route path="k/:nodeId" element={<NodeK />} />
                     <Route path="*" element={<Navigate to="/home" replace />} />
                   </Route>
                 </Routes>

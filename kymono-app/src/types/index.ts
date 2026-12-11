@@ -216,6 +216,20 @@ export interface KItem {
   givenK: boolean
 }
 
+/** Which K of a node's subtree: all of it, the reader's own (my_K), or what the reader gave (given_K). */
+export type NodeKType = 'k' | 'my_k' | 'given_k'
+
+/** One page of a node's K list. */
+export interface NodeKPage {
+  /** The node as the side panel shows it */
+  node: NodeData
+  items: KItem[]
+  /** Page size the server used: the reader's own listing amount */
+  listingAmount: number
+  offset: number
+  anticsrf?: string
+}
+
 // Combined node + children response
 export interface NodeResponse {
   node: NodeData

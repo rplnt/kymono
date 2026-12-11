@@ -18,7 +18,7 @@ export const config = {
     people: '9302170',
     replies: '9302167',
     node: '9300812',
-    k: '9301229',
+    k: '9353808',
     friendsSubmissions: '9301246',
     mail: '9301411',
     lastK: '9301400',
@@ -26,21 +26,13 @@ export const config = {
     stats: '9353796',
   },
   /**
-   * The site's own views of a node, in the rows its sidebar shows them in. A row marked
-   * `needsChildren` lists the node's children, so it is left out when there are none.
-   * The site's stats, by_visit, by_K and commanders are replaced by the app's own stats.
+   * The site's own views of a node, in the rows its sidebar shows them in.
+   * The site's stats, by_visit, by_K and commanders are replaced by the app's own stats,
+   * its K, my_K and given_K by the app's own K of the node.
    */
-  nodeLists: [
-    {
-      needsChildren: true,
-      links: [
-        { label: 'K', template: '15' },
-        { label: 'my_K', template: '1730933' },
-        { label: 'given_K', template: '1760498' },
-      ],
-    },
-    { links: [{ label: 'polls', template: '1549314' }] },
-  ] as { needsChildren?: boolean; links: { label: string; template: string }[] }[],
+  nodeLists: [{ links: [{ label: 'polls', template: '1549314' }] }] as {
+    links: { label: string; template: string }[]
+  }[],
   /** The site's own views of what a user did, as its sidebar lists them for a user node. */
   userLists: [
     { label: 'movement', template: '1911535' },
@@ -51,6 +43,8 @@ export const config = {
     { label: 'datas', template: '1757626' },
     { label: 'K', template: '1752584' },
   ],
+  /** The site's K page. The K template lists site-wide K there, and a node's own K anywhere else. */
+  kNodeId: '15',
   /** The site's search. Not built here, so it is linked on the site. */
   searchNodeId: '25',
   /** The site's mail. Mail is sent to it, and showing it is what marks mail read. */

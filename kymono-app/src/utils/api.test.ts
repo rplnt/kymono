@@ -16,7 +16,7 @@ import {
   toggleBookmark,
 } from './api'
 
-const kPath = `${config.base}${config.templates.k}`
+const kPath = `/id/${config.kNodeId}/${config.templates.k}`
 const peoplePath = `${config.base}${config.templates.people}`
 
 describe('cached fetches', () => {
@@ -65,6 +65,12 @@ describe('cached fetches', () => {
 
     backend.on(kPath, () => ({ body: '<html>login required</html>' }))
     await expect(fetchKData()).rejects.toThrow('Failed to parse k data')
+  })
+
+  it('reads an empty K list, which the template prints as null', async () => {
+    mockBackend({ k: [] })
+
+    expect((await fetchKData()).items).toEqual([])
   })
 
   it('does not cache a failed request', async () => {

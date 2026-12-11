@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockBackend } from '@/test/mockBackend'
 import { nodeResponse, rawPerson, rawReply, TEST_USER_ID } from '@/test/fixtures'
@@ -359,6 +359,7 @@ describe('node links', () => {
     Array.from(document.querySelectorAll('.sidebar-node-links .sidebar-links-row')).map(
       (row) => row.textContent
     )
+  const sidebarNodeLinks = () => document.querySelector('.sidebar-node-links') as HTMLElement
   const links = () =>
     Array.from(document.querySelectorAll('.sidebar-node-links a')).map((a) => [
       a.textContent,
@@ -366,23 +367,32 @@ describe('node links', () => {
       a.getAttribute('target'),
     ])
 
-  it("open the node's stats here, and its other lists on the site in a new tab", async () => {
+  it("open the node's stats and K here, and its other lists on the site in a new tab", async () => {
     await openNode({ node_children_count: '2' })
 
-    expect(rows()).toEqual(['stats', 'K|my_K|given_K', 'polls'])
+    expect(rows()).toEqual(['polls', 'stats', 'K'])
     expect(links()).toEqual([
-      ['stats', '#/stats/500', null],
-      ['K', 'https://kyberia.sk/id/500/15', '_blank'],
-      ['my_K', 'https://kyberia.sk/id/500/1730933', '_blank'],
-      ['given_K', 'https://kyberia.sk/id/500/1760498', '_blank'],
       ['polls', 'https://kyberia.sk/id/500/1549314', '_blank'],
+      ['stats', '#/stats/500', null],
+      ['K', '#/k/500', null],
     ])
   })
 
-  it('leave out the K lists for a node without children, as the site does', async () => {
+  it('leave out K for a node without children, as the site does', async () => {
     await openNode({ node_children_count: '0' })
 
-    expect(rows()).toEqual(['stats', 'polls'])
+    expect(rows()).toEqual(['polls', 'stats'])
+  })
+
+  it('show the node of its K page, and close when the K is opened', async () => {
+    await openNode({ node_children_count: '2' })
+
+    await userEvent.click(within(sidebarNodeLinks()).getByRole('link', { name: 'K' }))
+
+    expect(await screen.findByRole('button', { name: 'my K' })).toBeInTheDocument()
+    expect(document.querySelector('.side-panel')).not.toHaveClass('open')
+    await openSidebar()
+    expect(document.querySelector('.side-panel-node .node-name')).toHaveTextContent('Some forum')
   })
 
   it('show the node of its stats page, and close when the stats are opened', async () => {

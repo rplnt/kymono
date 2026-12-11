@@ -73,7 +73,7 @@ export function Menu({
         </NavLink>
       </div>
       <div className="menu-item">
-        <NavLink to="/k" className={navLinkClass} title="K" onClick={handleClick('/k')}>
+        <NavLink end to="/k" className={navLinkClass} title="K" onClick={handleClick('/k')}>
           K
         </NavLink>
       </div>

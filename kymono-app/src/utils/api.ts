@@ -7,6 +7,8 @@ import type {
   NodeComment,
   NodeConfiguration,
   NodeStats,
+  NodeKPage,
+  NodeKType,
   KItem,
   FriendSubmission,
   MailMessage,
@@ -20,6 +22,7 @@ import {
   parseChildJson,
   parseConfigureJson,
   parseStatsJson,
+  parseNodeKJson,
   parseKItem,
   parseLastKItem,
   parseReply,
@@ -34,6 +37,7 @@ import type {
   RawNodeResponse,
   RawConfigureResponse,
   RawStatsResponse,
+  RawKNode,
   RawKItem,
   RawLastKItem,
   RawReply,
@@ -255,9 +259,14 @@ export function fetchKData(force = false): Promise<KDataResult> {
   return cachedFetch(
     'k',
     async () => {
-      const html = await fetchPage(templateUrl(config.templates.k))
+      const html = await fetchPage(`${config.apiBase}/id/${config.kNodeId}/${config.templates.k}`)
+      const items = extractJson<RawKItem[]>(html, 'kymono.k')
+      // An empty list comes as null: the block beside it tells that the page itself was read
+      if (!items && !extractJson<RawKNode>(html, 'kymono.kNode')) {
+        throw new Error('Failed to parse k data')
+      }
       return {
-        items: requireJson<RawKItem[]>(html, 'kymono.k', 'k').map(parseKItem),
+        items: (items || []).map(parseKItem),
         anticsrf: extractAnticsrf(html),
       }
     },
@@ -426,6 +435,25 @@ export async function fetchNodeStats(nodeId: string): Promise<NodeStats> {
     throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node stats')
   }
   return parseStatsJson(data)
+}
+
+/**
+ * One page of the K in a node's subtree. The server pages it by the reader's listing amount;
+ * `offset` is where the page starts. Never cached: giving K changes it.
+ */
+export async function fetchNodeK(nodeId: string, kType: NodeKType, offset = 0): Promise<NodeKPage> {
+  const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.k}`, {
+    method: 'POST',
+    body: formBody({
+      k_type: kType === 'k' ? undefined : kType,
+      get_children_offset: offset > 0 ? String(offset) : undefined,
+    }),
+  })
+  const meta = extractJson<RawKNode>(html, 'kymono.kNode')
+  if (!meta) {
+    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node K')
+  }
+  return parseNodeKJson(meta, extractJson<RawKItem[]>(html, 'kymono.k'), extractAnticsrf(html))
 }
 
 // ---------------------------------------------------------------------------

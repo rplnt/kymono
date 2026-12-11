@@ -9,6 +9,7 @@ import type {
   NodeConfiguration,
   NodeStats,
   NodeVisitor,
+  NodeKPage,
   KItem,
   LatestReply,
   FriendSubmission,
@@ -164,6 +165,16 @@ export interface RawStatsResponse {
   creatorImageUrl?: string
   node_views: number | string
   visitors: RawVisitor[]
+}
+
+/** What templates/k.*.tpl emits beside the list (`kymono.k`) about where it comes from. */
+export interface RawKNode {
+  node: RawNode
+  nodeImageUrl?: string
+  creatorImageUrl?: string
+  kType: string
+  listing_amount: number | string
+  offset: number | string
 }
 
 export interface RawReply {
@@ -386,6 +397,21 @@ export function parseStatsJson(raw: RawStatsResponse): NodeStats {
       raw.creatorImageUrl
     ),
     visitors: (raw.visitors || []).map(parseVisitor),
+  }
+}
+
+export function parseNodeKJson(
+  meta: RawKNode,
+  items: RawKItem[] | null,
+  anticsrf?: string
+): NodeKPage {
+  return {
+    node: parseNodeJson(meta.node, false, 0, meta.nodeImageUrl, meta.creatorImageUrl),
+    // The template prints null for a list with nothing in it
+    items: (items || []).map(parseKItem),
+    listingAmount: toInt(meta.listing_amount),
+    offset: toInt(meta.offset),
+    anticsrf,
   }
 }
 

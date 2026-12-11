@@ -12,6 +12,7 @@ import type { LatestReply, NodeData, Person } from '@/types'
 
 import { SIDEBAR_LOADED_KEY as LAST_LOADED_KEY } from '@/utils/configStorage'
 import { isConfigurePath, isNodePath } from '@/utils/nodePath'
+import { ExternalLinkIcon } from '@/components/ExternalLinkIcon'
 
 interface SidePanelProps {
   isOpen: boolean
@@ -290,27 +291,36 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
                 </NavLink>
               )}
 
-              {/* The node's lists: its stats are here, the rest are not built yet, so they open on the site */}
+              {/* The node's lists: those not built here yet open on the site, then its stats and K here */}
               <div className="sidebar-links sidebar-node-links">
+                {config.nodeLists.map((row) => (
+                  <div key={row.links[0].template} className="sidebar-links-row">
+                    {row.links.map(({ label, template }, i) => (
+                      <Fragment key={template}>
+                        {i > 0 && <span className="sidebar-links-sep">|</span>}
+                        <SiteLink nodeId={currentNode.id} template={template}>
+                          {label}
+                          <span className="sidebar-external-icon" aria-hidden="true">
+                            <ExternalLinkIcon size={11} />
+                          </span>
+                        </SiteLink>
+                      </Fragment>
+                    ))}
+                  </div>
+                ))}
                 <div className="sidebar-links-row">
                   <NavLink to={`/stats/${currentNode.id}`} onClick={onClose}>
                     stats
                   </NavLink>
                 </div>
-                {config.nodeLists
-                  .filter((row) => !row.needsChildren || currentNode.childrenCount > 0)
-                  .map((row) => (
-                    <div key={row.links[0].template} className="sidebar-links-row">
-                      {row.links.map(({ label, template }, i) => (
-                        <Fragment key={template}>
-                          {i > 0 && <span className="sidebar-links-sep">|</span>}
-                          <SiteLink nodeId={currentNode.id} template={template}>
-                            {label}
-                          </SiteLink>
-                        </Fragment>
-                      ))}
-                    </div>
-                  ))}
+                {/* K is of the node's subtree, so a node without children has none to list */}
+                {currentNode.childrenCount > 0 && (
+                  <div className="sidebar-links-row">
+                    <NavLink to={`/k/${currentNode.id}`} onClick={onClose}>
+                      K
+                    </NavLink>
+                  </div>
+                )}
               </div>
 
               {/* And a user's own */}

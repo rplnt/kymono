@@ -10,6 +10,7 @@
 //   ...
 //   expect(backend.posts('/id/601/')).toHaveLength(1)
 import { config } from '@/config'
+import type { NodeKType } from '@/types'
 import type {
   RawBookmarkCategory,
   RawChild,
@@ -25,12 +26,13 @@ import type {
   RawStatsResponse,
   RawVisitor,
 } from '@/utils/parse'
-import { TEST_ANTICSRF, TEST_USER_ID } from './fixtures'
+import { rawNode, TEST_ANTICSRF, TEST_USER_ID } from './fixtures'
 
 export interface BackendData {
   people: RawPeopleItem[]
   replies: RawReply[]
   bookmarks: RawBookmarkCategory[]
+  /** Site-wide K, as the K template lists it on the site's K node. */
   k: RawKItem[]
   lastK: RawLastKItem[]
   submissions: RawFriendSubmission[]
@@ -41,6 +43,10 @@ export interface BackendData {
   nodes: Record<string, RawNodeResponse>
   /** Who has been in a node, keyed by node id, as its stats list them. */
   visitors: Record<string, RawVisitor[]>
+  /** K of a node's subtree, keyed by node id, then by which K (k_type) it is. */
+  nodeK: Record<string, Partial<Record<NodeKType, RawKItem[]>>>
+  /** The reader's listing amount: the page size of a node's K. */
+  listingAmount: number
 }
 
 export interface RecordedRequest {
@@ -125,6 +131,46 @@ function statsPage(node: RawNodeResponse, visitors: RawVisitor[]): RawStatsRespo
   return { node: node.node, node_views: node.node_views, visitors }
 }
 
+/**
+ * What templates/k.*.tpl emits on the site's K node: all of the site-wide K (null when empty, as
+ * json_encode prints an empty result), beside the node.
+ */
+function siteKPage(items: RawKItem[], listingAmount: number): string {
+  return (
+    jsonScript('kymono.k', items.length ? items : null) +
+    jsonScript('kymono.kNode', {
+      node: rawNode({ node_id: config.kNodeId, node_name: 'K' }),
+      kType: '',
+      listing_amount: listingAmount,
+      offset: 0,
+    })
+  )
+}
+
+/**
+ * What templates/k.*.tpl emits for any other node: one page of the asked-for K (null when
+ * empty), and the node it is of.
+ */
+function nodeKPage(
+  node: RawNodeResponse,
+  lists: Partial<Record<NodeKType, RawKItem[]>>,
+  form: Record<string, string>,
+  listingAmount: number
+): string {
+  const kType: NodeKType = form.k_type === 'my_k' || form.k_type === 'given_k' ? form.k_type : 'k'
+  const offset = Number(form.get_children_offset) || 0
+  const page = (lists[kType] ?? []).slice(offset, offset + listingAmount)
+  return (
+    jsonScript('kymono.k', page.length ? page : null) +
+    jsonScript('kymono.kNode', {
+      node: node.node,
+      kType: kType === 'k' ? '' : kType,
+      listing_amount: listingAmount,
+      offset,
+    })
+  )
+}
+
 function configureNode(node: RawNode, form: Record<string, string>): void {
   if (form.event === 'configure_node_name') node.node_name = form.node_name
   if (form.event === 'configure_content') node.node_content = form.node_content
@@ -162,6 +208,8 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
     mailCount: 0,
     nodes: {},
     visitors: {},
+    nodeK: {},
+    listingAmount: 23,
     ...initial,
   }
   const requests: RecordedRequest[] = []
@@ -184,8 +232,6 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
           return { body: jsonScript('kymono.replies', data.replies) }
         case t.bookmarks:
           return { body: jsonScript('kymono.bookmarks', data.bookmarks) }
-        case t.k:
-          return { body: jsonScript('kymono.k', data.k) + anticsrf }
         case t.lastK:
           return { body: jsonScript('kymono.lastk', data.lastK) + anticsrf }
         case t.friendsSubmissions:
@@ -208,6 +254,14 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
     const nodeMatch = path.match(/^\/id\/(\d+)(?:\/(\d*))?$/)
     if (nodeMatch) {
       const node = data.nodes[nodeMatch[1]]
+      if (nodeMatch[2] === t.k && nodeMatch[1] === config.kNodeId) {
+        return { body: siteKPage(data.k, data.listingAmount) + anticsrf }
+      }
+      if (nodeMatch[2] === t.k) {
+        if (!node) return { body: NO_PERMISSION_PAGE }
+        const lists = data.nodeK[nodeMatch[1]] ?? {}
+        return { body: nodeKPage(node, lists, req.form, data.listingAmount) + anticsrf }
+      }
       if (method === 'POST' && req.form.template_event === 'filter_by') {
         if (!node) return { body: NO_PERMISSION_PAGE }
         const children = filterChildren(node.children, req.form)

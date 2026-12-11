@@ -1173,6 +1173,14 @@ a {
   border-bottom-color: var(--color-phosphor-dim);
 }
 
+/* Marks a link that opens on the site, in a new tab */
+.sidebar-external-icon {
+  display: inline-flex;
+  margin-left: 0.3em;
+  color: var(--color-text-muted);
+  vertical-align: -1px;
+}
+
 .sidebar-links-sep {
   color: var(--color-text-muted);
   padding: 0 var(--space-1);
@@ -2442,6 +2450,14 @@ a {
    ============================================================ */
 .k-view {
   max-width: 100%;
+}
+
+/* The node whose K a node's K view lists */
+.k-node-title {
+  margin: 0 0 var(--space-2);
+  font-size: inherit;
+  font-weight: normal;
+  overflow-wrap: anywhere;
 }
 
 .k-tabs {
