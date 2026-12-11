@@ -148,12 +148,8 @@ export function Bookmarks() {
     setFilters(next)
   }
 
-  // Toggle NEW/ALL filter
+  // Toggle showing only bookmarks with something new
   const toggleNewFilter = () => updateFilters({ ...filters, showNewOnly: !showNewOnly })
-
-  // Cycle time range
-  const cycleTimeRange = () =>
-    updateFilters({ ...filters, timeRangeIndex: (timeRangeIndex + 1) % TIME_RANGES.length })
 
   // Toggle category collapsed state
   const toggleCategory = (categoryName: string) => {
@@ -198,23 +194,27 @@ export function Bookmarks() {
         onKeyDown={handleFilterKeyDown}
       />
 
-      <div className="filter-menu">
-        {/* Each label stays with its button when the row wraps */}
-        <span className="filter-pair">
-          show
-          <button
-            className={`btn-outline${showNewOnly ? ' active' : ''}`}
-            onClick={toggleNewFilter}
-          >
-            {showNewOnly ? 'NEW' : 'ALL'}
-          </button>
-        </span>
-        <span className="filter-pair">
-          visited in
-          <button className="btn-outline" onClick={cycleTimeRange}>
-            {currentTimeRange.label}
-          </button>
-        </span>
+      <div className="k-tabs bookmarks-tabs">
+        <div role="group" aria-label="Visited in">
+          {/* Longest first; the stored index stays that of TIME_RANGES */}
+          {TIME_RANGES.map(({ label }, i) => (
+            <button
+              key={label}
+              className={`k-tab${i === timeRangeIndex ? ' k-tab-active' : ''}`}
+              aria-pressed={i === timeRangeIndex}
+              onClick={() => updateFilters({ ...filters, timeRangeIndex: i })}
+            >
+              {label}
+            </button>
+          )).reverse()}
+        </div>
+        <button
+          className={`k-tab k-tab-right${showNewOnly ? ' k-tab-active' : ''}`}
+          aria-pressed={showNewOnly}
+          onClick={toggleNewFilter}
+        >
+          NEW
+        </button>
       </div>
 
       {visibleData.map((cat, catIndex) => (

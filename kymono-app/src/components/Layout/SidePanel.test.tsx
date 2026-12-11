@@ -14,7 +14,8 @@ const replies = [
 
 const openSidebar = () => userEvent.click(screen.getByLabelText('Toggle side panel'))
 
-const isFirstInPanel = (el: Element) => el.closest('.side-panel-content')?.firstElementChild === el
+const isFirstInPanel = (el: Element) =>
+  el.closest('.side-panel-content')?.firstElementChild?.contains(el) ?? false
 
 describe('side panel', () => {
   it('badges the menu with replies newer than the last time the sidebar was opened', async () => {
@@ -119,6 +120,7 @@ describe('own node link', () => {
     const link = await ownLink()
     expect(link).toHaveTextContent('tester')
     expect(link).toHaveAttribute('href', `#/id/${TEST_USER_ID}`)
+    expect(link.querySelector('img')?.src).toContain(`/${TEST_USER_ID}.gif`)
     expect(isFirstInPanel(link)).toBe(true)
     await screen.findByText('newest reply')
 

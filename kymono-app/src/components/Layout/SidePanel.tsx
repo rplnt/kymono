@@ -12,6 +12,7 @@ import type { LatestReply, NodeData, Person } from '@/types'
 
 import { SIDEBAR_LOADED_KEY as LAST_LOADED_KEY } from '@/utils/configStorage'
 import { isConfigurePath, isNodePath } from '@/utils/nodePath'
+import { getImageUrl } from '@/utils/parse'
 import { ExternalLinkIcon } from '@/components/ExternalLinkIcon'
 
 interface SidePanelProps {
@@ -88,13 +89,6 @@ const SearchIcon = () => (
   <FooterIcon>
     <circle cx="11" cy="11" r="8" />
     <line x1="21" y1="21" x2="16.65" y2="16.65" />
-  </FooterIcon>
-)
-
-const UserIcon = () => (
-  <FooterIcon>
-    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-    <circle cx="12" cy="7" r="4" />
   </FooterIcon>
 )
 
@@ -201,10 +195,19 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
           {/* The reader's own node. Its name comes with the host page; an older one lacks it,
               and then the people online (the reader among them) have it. */}
           {showLists && userId && (
-            <NodeLink id={userId} className="side-panel-link side-panel-self" onClick={onClose}>
-              <UserIcon />
-              {userName ?? people.find((p) => p.userId === userId)?.login ?? 'my node'}
-            </NodeLink>
+            <div className="side-panel-self">
+              <NodeLink id={userId} className="friend-name side-panel-self-link" onClick={onClose}>
+                <img
+                  src={getImageUrl(userId)}
+                  alt=""
+                  className="friend-icon avatar-img"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none'
+                  }}
+                />
+                {userName ?? people.find((p) => p.userId === userId)?.login ?? 'my node'}
+              </NodeLink>
+            </div>
           )}
 
           {showLists && loading && replies.length === 0 && (
@@ -293,7 +296,7 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
 
               {/* Bookmark */}
               <button
-                className="sidebar-book-btn"
+                className="btn-outline btn-small sidebar-book-btn"
                 onClick={handleToggleBookmark}
                 disabled={bookmarking}
               >

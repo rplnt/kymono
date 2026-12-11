@@ -79,8 +79,7 @@ describe('Bookmarks page', () => {
     const first = renderApp('/bookmarks')
     await screen.findByText('Jazz 2024')
 
-    // Both filter buttons start as ALL; the first one is the NEW/ALL toggle
-    await userEvent.click(screen.getAllByRole('button', { name: 'ALL' })[0])
+    await userEvent.click(screen.getByRole('button', { name: 'NEW' }))
     expect(screen.queryByText('Jazz 2024')).not.toBeInTheDocument()
     expect(screen.getByText('diera')).toBeInTheDocument()
 
@@ -88,5 +87,37 @@ describe('Bookmarks page', () => {
     renderApp('/bookmarks')
     await screen.findByText('diera')
     expect(screen.queryByText('Jazz 2024')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'NEW', pressed: true })).toBeInTheDocument()
+  })
+
+  it('shows only bookmarks visited in the chosen time, and remembers it', async () => {
+    const recent = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)
+    const lastVisit = recent.toISOString().slice(0, 19).replace('T', ' ')
+    mockBackend({
+      bookmarks: [
+        rawBookmarkCategory({
+          id: '300',
+          name: 'Music',
+          children: [
+            child('501', 'visited lately', { lastVisit }),
+            child('502', 'visited long ago', { lastVisit: '2020-01-01 10:00:00' }),
+          ],
+        }),
+      ],
+    })
+    const first = renderApp('/bookmarks')
+    await screen.findByText('visited long ago')
+    expect(screen.getByRole('button', { name: 'ALL', pressed: true })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: '1W' }))
+    expect(screen.getByText('visited lately')).toBeInTheDocument()
+    expect(screen.queryByText('visited long ago')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: '24H' }))
+    expect(screen.queryByText('visited lately')).not.toBeInTheDocument()
+
+    first.unmount()
+    renderApp('/bookmarks')
+    expect(await screen.findByRole('button', { name: '24H', pressed: true })).toBeInTheDocument()
   })
 })

@@ -587,13 +587,6 @@ a {
   color: var(--color-text-muted);
 }
 
-.filter-pair {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  white-space: nowrap;
-}
-
 /* Bookmark categories */
 .book-cat {
   margin-bottom: var(--space-2);
@@ -1026,22 +1019,30 @@ a {
   z-index: 95;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
 }
 
 .side-panel.open {
   transform: translateX(0);
 }
 
+/* Fills the space there is, but never shrinks: what does not fit makes the panel scroll */
 .side-panel-content {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-2);
+  flex: 1 0 auto;
+  padding: var(--space-2) var(--space-2) 0;
 }
 
+/* The footer has the line between the two */
+.side-panel-content > :last-child {
+  border-bottom: none;
+}
+
+/* At the bottom when there is space, else after the content, scrolling with it */
 .side-panel-footer {
+  flex: none;
+  margin: 0 var(--space-2);
   border-top: 1px solid var(--color-bg-surface);
-  padding: var(--space-2);
-  padding-bottom: env(safe-area-inset-bottom, var(--space-2));
+  padding: var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
 }
 
 .side-panel-version {
@@ -1075,7 +1076,14 @@ a {
 
 /* The reader's own node, on top of the lists */
 .side-panel-self {
+  padding: var(--space-3);
   border-bottom: 1px solid var(--color-bg-surface);
+}
+
+.side-panel-self-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .side-panel-node {
@@ -1144,39 +1152,29 @@ a {
   color: var(--color-text-muted);
 }
 
-.sidebar-book-btn {
+/* Lower than the other buttons, to sit among the lines of text. Takes `#root` to outweigh
+   the reset of form elements. */
+#root .sidebar-book-btn {
   display: block;
   margin: var(--space-3) auto 0;
-  background: none;
-  border: none;
-  border-bottom: 1px solid transparent;
-  color: var(--color-text-primary);
-  cursor: pointer;
+  padding-block: 2px;
   font-size: var(--font-size-sm);
-  font-family: inherit;
-  padding: 0;
-  transition: color var(--transition-fast);
+  line-height: var(--line-height-normal);
 }
 
 .sidebar-configure-link {
   display: block;
   width: fit-content;
-  margin: var(--space-2) auto 0;
+  margin: var(--space-3) auto 0;
   border-bottom: 1px solid transparent;
   color: var(--color-text-primary);
   text-decoration: none;
   transition: color var(--transition-fast);
 }
 
-.sidebar-configure-link:hover,
-.sidebar-book-btn:hover {
+.sidebar-configure-link:hover {
   color: var(--color-phosphor-bright);
   border-bottom-color: var(--color-phosphor-dim);
-}
-
-.sidebar-book-btn:disabled {
-  cursor: default;
-  opacity: 0.5;
 }
 
 /* Links to the site's own views of the node, one row per group */
@@ -3182,10 +3180,20 @@ a {
   padding: var(--space-2) var(--space-3);
 }
 
+/* Closer together on a narrow phone, to stay on one line */
+.bookmarks-tabs .k-tab {
+  padding: var(--space-2) clamp(var(--space-2), 3vw, var(--space-3));
+}
+
 /* Tab rows inside a page start at its edge */
 .stats-sort .k-tab:first-child,
-.search-form .k-tab:first-child {
+.search-form .k-tab:first-child,
+.bookmarks-tabs .k-tab:first-child {
   padding-left: 0;
+}
+
+.bookmarks-tabs .k-tab-right {
+  padding-right: 0;
 }
 
 .stats-sort-dir {
