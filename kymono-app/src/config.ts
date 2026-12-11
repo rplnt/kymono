@@ -109,6 +109,7 @@ export const CONFIG_PATHS = {
   RESPONSIVE_YOUTUBE: 'global.responsiveYoutube',
   RESPONSIVE_IMAGES: 'global.responsiveImages',
   IMAGE_TAP: 'global.imageTap',
+  PAGE_WIDTH: 'global.pageWidth',
   HOT_NODES_ENABLED: 'home.hotNodesEnabled',
   HOT_NODES_ORDER: 'home.hotNodesOrder',
   FRESH_K_ENABLED: 'home.freshKEnabled',
@@ -116,6 +117,9 @@ export const CONFIG_PATHS = {
   TWO_COLUMN_LAYOUT: 'home.twoColumnLayout',
   PULL_TO_REFRESH: 'global.pullToRefresh',
 } as const
+
+/** How wide the pages are on a large screen: the whole column, or a narrower one centred */
+export type PageWidth = 'wide' | 'narrow'
 
 /** What a tap on an image in user-authored content does */
 export type ImageTapMode = 'viewer' | 'menu' | 'off'
@@ -139,6 +143,7 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = {
   [CONFIG_PATHS.RESPONSIVE_YOUTUBE]: true,
   [CONFIG_PATHS.RESPONSIVE_IMAGES]: true,
   [CONFIG_PATHS.IMAGE_TAP]: 'viewer',
+  [CONFIG_PATHS.PAGE_WIDTH]: 'wide',
   [CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED]: true,
   [CONFIG_PATHS.MPN_ENABLED]: true,
   [CONFIG_PATHS.FRIENDS_SUBMISSIONS_ENABLED]: true,

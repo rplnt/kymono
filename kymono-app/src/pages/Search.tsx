@@ -503,11 +503,13 @@ export function Search() {
                     </div>
                     {part && (
                       <div className="search-result-snippet">
-                        <Highlighted
-                          text={part}
-                          filterWords={filterWords}
-                          searchWords={searchWords}
-                        />
+                        <div className="search-result-snippet-text">
+                          <Highlighted
+                            text={part}
+                            filterWords={filterWords}
+                            searchWords={searchWords}
+                          />
+                        </div>
                       </div>
                     )}
                   </li>

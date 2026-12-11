@@ -321,6 +321,12 @@ a {
   margin: 0 auto;
 }
 
+/* The narrower page width chosen in the settings: 800px of content, centred. A phone is
+   narrower than either, so only a large screen sees a difference. */
+.narrow-pages {
+  --content-max-width: calc(800px + 2 * var(--content-padding));
+}
+
 /* ============================================================
    Category Headers (shared component)
    ============================================================ */
@@ -332,6 +338,8 @@ a {
   margin-top: var(--space-4);
   background: var(--color-bg-surface);
   border-left: 3px solid var(--color-phosphor);
+  /* Rounded on the right, as a node's header is */
+  border-radius: 0 4px 0 0;
   font-size: var(--font-size-xs);
   font-weight: 500;
   letter-spacing: 0.1em;
@@ -439,17 +447,24 @@ a {
    Bookmarks Page
    ============================================================ */
 
-/* Filter input */
+/* Filter input: framed as the other fields are (the comment filter, the search). Its
+   text is not smaller than the base: a phone zooms into a field with smaller text. */
 .book-filter {
   width: 100%;
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
   background: var(--color-bg);
-  border: 2px solid var(--color-phosphor-dim);
+  border: 1px solid var(--color-border-soft);
   color: var(--color-text-primary);
   font-family: var(--font-family);
-  font-size: var(--font-size-lg);
-  transition: all var(--transition-fast);
+  font-size: var(--font-size-base);
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+#root .book-filter {
+  border-radius: var(--radius-soft);
 }
 
 .book-filter::placeholder {
@@ -458,45 +473,31 @@ a {
 
 .book-filter:focus {
   outline: none;
-  border-color: var(--color-phosphor);
-  box-shadow: var(--shadow-glow);
+  border-color: var(--color-border-soft-active);
 }
 
-/* Filter menu */
+/* On the bookmarks the field is the first thing under the top bar: kept off it */
+.bookmarks-page .book-filter {
+  margin-top: var(--space-3);
+}
+
+/* Filter menu: the app's plain buttons (.reply-submit) between small muted labels */
 .filter-menu {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding: var(--space-1) 0;
   margin-bottom: var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
 }
 
-.btn-filter {
-  padding: var(--space-1) var(--space-3);
-  background: var(--color-phosphor);
-  border: none;
-  color: var(--color-bg);
-  font-family: var(--font-family);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.btn-filter:hover {
-  background: var(--color-phosphor-bright);
-  transform: translateY(-1px);
-}
-
-.btn-filter:active {
-  transform: translateY(0);
-}
-
-.btn-filter.btn-right {
-  margin-left: auto;
+.filter-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
 }
 
 /* Bookmark categories */
@@ -507,6 +508,11 @@ a {
 .book-cat .cat-header {
   cursor: pointer;
   user-select: none;
+}
+
+/* Collapsed, or with nothing under it, the header stands alone: rounded below too */
+.book-cat .cat-header:last-child {
+  border-radius: 0 4px 4px 0;
 }
 
 .book-cat .cat-header:hover {
@@ -1862,8 +1868,7 @@ a {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  max-width: 800px;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
 }
 
 .configure-heading {
@@ -3377,8 +3382,7 @@ a {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  max-width: 800px;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
 }
 
 .stats-header {
@@ -3429,7 +3433,9 @@ a {
 /* The buttons are the app's plain ones (.reply-submit); one that is on is lit as the
    comment filter's button is. Also while hovered: on a touch screen the hover stays. */
 .reply-submit.stats-flag.active,
-.reply-submit.stats-flag.active:hover {
+.reply-submit.stats-flag.active:hover,
+.reply-submit.book-new.active,
+.reply-submit.book-new.active:hover {
   border-color: var(--color-border-soft);
   background: var(--color-phosphor-glow);
   color: var(--color-phosphor-bright);
@@ -3530,8 +3536,7 @@ a {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  max-width: 800px;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
 }
 
 .search-form .k-tabs {
@@ -3762,14 +3767,19 @@ a {
   border-left: 1px solid var(--color-line);
   -webkit-user-select: text;
   user-select: text;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-xs);
+  color: var(--color-phosphor-dim);
+}
+
+/* The cut is on the text itself, inside the padding: a cut box with padding of its own
+   would show the top of the next line in it */
+.search-result-snippet-text {
   display: -webkit-box;
   -webkit-line-clamp: 5;
   line-clamp: 5;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  overflow-wrap: anywhere;
-  font-size: var(--font-size-xs);
-  color: var(--color-phosphor-dim);
 }
 
 .search-hit {

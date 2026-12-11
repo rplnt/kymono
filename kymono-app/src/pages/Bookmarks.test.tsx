@@ -80,7 +80,7 @@ describe('Bookmarks page', () => {
     await screen.findByText('Jazz 2024')
 
     // Both filter buttons start as ALL; the first one is the NEW/ALL toggle
-    await userEvent.click(screen.getAllByText('ALL', { selector: '.btn-filter' })[0])
+    await userEvent.click(screen.getAllByRole('button', { name: 'ALL' })[0])
     expect(screen.queryByText('Jazz 2024')).not.toBeInTheDocument()
     expect(screen.getByText('diera')).toBeInTheDocument()
 
