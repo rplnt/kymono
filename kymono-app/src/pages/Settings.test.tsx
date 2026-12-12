@@ -79,6 +79,29 @@ describe('Settings page', () => {
     expect(stored().home.freshKEnabled).toBe(true)
   })
 
+  it('sets how many submissions a module shows on the module itself', async () => {
+    renderApp('/settings')
+    const card = (label: string) =>
+      within(screen.getByText(label).closest('.setting-order-item') as HTMLElement)
+    const friends = card("Friends' Submissions")
+    expect(friends.getByLabelText('show')).toHaveValue('5')
+    expect(friends.getByLabelText('up to')).toHaveValue('15')
+
+    await userEvent.selectOptions(friends.getByLabelText('show'), '10')
+    await userEvent.selectOptions(friends.getByLabelText('up to'), '50')
+
+    expect(stored().home).toEqual({ friendsSubmissionsCount: 10, friendsSubmissionsMax: 50 })
+
+    // Off by default, and then there is nothing to set
+    const latest = card('Latest Submissions')
+    expect(latest.queryByLabelText('show')).not.toBeInTheDocument()
+
+    await userEvent.click(latest.getByRole('checkbox'))
+
+    expect(latest.getByLabelText('show')).toHaveValue('5')
+    expect(card('Hot Nodes').queryByLabelText('show')).not.toBeInTheDocument()
+  })
+
   it('resets the config only after confirmation', async () => {
     renderApp('/settings')
     await userEvent.click(within(row('Display full timestamps')).getByRole('checkbox'))

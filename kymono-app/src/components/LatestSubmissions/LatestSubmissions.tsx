@@ -8,6 +8,8 @@ export function LatestSubmissions({ forceRefresh }: { forceRefresh?: boolean }) 
       slug="latest-submissions"
       emptyMessage="No submissions"
       enabledPath={CONFIG_PATHS.LATEST_SUBMISSIONS_ENABLED}
+      countPath={CONFIG_PATHS.LATEST_SUBMISSIONS_COUNT}
+      maxPath={CONFIG_PATHS.LATEST_SUBMISSIONS_MAX}
       defaultEnabled={false}
       forceRefresh={forceRefresh}
     />

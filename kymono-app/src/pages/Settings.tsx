@@ -8,6 +8,10 @@ function d(path: string): SettingOption['value'] {
   return CONFIG_DEFAULTS[path] as SettingOption['value']
 }
 
+const SUBMISSIONS_COUNTS = [3, 5, 10, 15, 20]
+// The server gives the site's latest 128, which the friends' ones are picked from
+const SUBMISSIONS_MAXIMUMS = [5, 10, 15, 20, 30, 50, 100]
+
 const settingsConfig: ConfigJson = {
   version: 1,
   template: [
@@ -152,7 +156,17 @@ const settingsConfig: ConfigJson = {
   ],
 }
 
-const MODULE_CONFIG: { id: string; label: string; enabledPath: string; orderPath: string }[] = [
+interface ModuleSettings {
+  id: string
+  label: string
+  enabledPath: string
+  orderPath: string
+  /** Only for modules that let the user choose how much they show */
+  countPath?: string
+  maxPath?: string
+}
+
+const MODULE_CONFIG: ModuleSettings[] = [
   {
     id: 'quickBookmarks',
     label: 'Quick Bookmarks',
@@ -170,12 +184,16 @@ const MODULE_CONFIG: { id: string; label: string; enabledPath: string; orderPath
     label: "Friends' Submissions",
     enabledPath: CONFIG_PATHS.FRIENDS_SUBMISSIONS_ENABLED,
     orderPath: CONFIG_PATHS.FRIENDS_SUBMISSIONS_ORDER,
+    countPath: CONFIG_PATHS.FRIENDS_SUBMISSIONS_COUNT,
+    maxPath: CONFIG_PATHS.FRIENDS_SUBMISSIONS_MAX,
   },
   {
     id: 'latestSubmissions',
     label: 'Latest Submissions',
     enabledPath: CONFIG_PATHS.LATEST_SUBMISSIONS_ENABLED,
     orderPath: CONFIG_PATHS.LATEST_SUBMISSIONS_ORDER,
+    countPath: CONFIG_PATHS.LATEST_SUBMISSIONS_COUNT,
+    maxPath: CONFIG_PATHS.LATEST_SUBMISSIONS_MAX,
   },
   {
     id: 'hotNodes',
@@ -192,6 +210,30 @@ const MODULE_CONFIG: { id: string; label: string; enabledPath: string; orderPath
 ]
 
 type SettingValue = SettingOption['value']
+
+interface ChoiceSelectProps {
+  path: string
+  choices: (string | number)[]
+}
+
+function ChoiceSelect({ path, choices }: ChoiceSelectProps) {
+  const { getValue, setValue } = useConfig()
+  const value = getValue(path, (CONFIG_DEFAULTS[path] ?? choices[0]) as string | number)
+  return (
+    <select
+      value={String(value)}
+      // By index, so that a number is stored as a number
+      onChange={(e) => setValue(path, choices[e.target.selectedIndex])}
+      className="setting-select"
+    >
+      {choices.map((choice) => (
+        <option key={choice} value={choice}>
+          {choice}
+        </option>
+      ))}
+    </select>
+  )
+}
 
 function ModuleControl() {
   const { getValue, setValue: setConfigValue } = useConfig()
@@ -254,6 +296,16 @@ function ModuleControl() {
                 ▼
               </button>
             </div>
+            {enabled && mod.countPath && mod.maxPath && (
+              <div className="setting-order-options">
+                <label>
+                  show <ChoiceSelect path={mod.countPath} choices={SUBMISSIONS_COUNTS} />
+                </label>
+                <label>
+                  up to <ChoiceSelect path={mod.maxPath} choices={SUBMISSIONS_MAXIMUMS} />
+                </label>
+              </div>
+            )}
           </div>
         )
       })}
@@ -289,19 +341,7 @@ function SettingControl({ category, option }: SettingControlProps) {
       )
 
     case 'enum':
-      return (
-        <select
-          value={String(value)}
-          onChange={(e) => handleChange(e.target.value)}
-          className="setting-select"
-        >
-          {(option.value as string[]).map((opt) => (
-            <option key={opt} value={opt}>
-              {opt}
-            </option>
-          ))}
-        </select>
-      )
+      return <ChoiceSelect path={path} choices={option.value as string[]} />
 
     case 'modules':
       return <ModuleControl />

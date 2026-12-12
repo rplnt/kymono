@@ -10,6 +10,8 @@ export function FriendsSubmissions({ forceRefresh }: { forceRefresh?: boolean })
       slug="friends-submissions"
       emptyMessage="No submissions from friends"
       enabledPath={CONFIG_PATHS.FRIENDS_SUBMISSIONS_ENABLED}
+      countPath={CONFIG_PATHS.FRIENDS_SUBMISSIONS_COUNT}
+      maxPath={CONFIG_PATHS.FRIENDS_SUBMISSIONS_MAX}
       filter={(item) => isFriend(item.creatorId)}
       forceRefresh={forceRefresh}
     />
