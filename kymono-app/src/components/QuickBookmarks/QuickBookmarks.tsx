@@ -4,13 +4,15 @@ import { useConfigValue } from '@/contexts'
 import { TIME_RANGES, CONFIG_PATHS } from '@/config'
 import { fetchBookmarksData, minutesSince } from '@/utils'
 import { HomeModule, useModuleData } from '@/components/HomeModule'
+import type { ModuleProps } from '@/components/HomeModule'
 import { NodeLink } from '@/components/NodeLink'
 
 const MAX_DISPLAY = 8
 const NO_CATEGORIES: BookmarkCategory[] = []
 
-export function QuickBookmarks({ forceRefresh }: { forceRefresh?: boolean }) {
-  const [enabled] = useConfigValue<boolean>(CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED)
+export function QuickBookmarks({ forceRefresh, standalone = false }: ModuleProps) {
+  const [onHome] = useConfigValue<boolean>(CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED)
+  const enabled = onHome || standalone
   const {
     data: categories,
     loading,
@@ -58,16 +60,9 @@ export function QuickBookmarks({ forceRefresh }: { forceRefresh?: boolean }) {
     lastVisited.sort(sortByVisited)
 
     // Prioritize unread, then descendants, fill rest with last visited
-    const result = withUnread.slice(0, MAX_DISPLAY)
-    if (result.length < MAX_DISPLAY) {
-      result.push(...descendantsOnly.slice(0, MAX_DISPLAY - result.length))
-    }
-    if (result.length < MAX_DISPLAY) {
-      result.push(...lastVisited.slice(0, MAX_DISPLAY - result.length))
-    }
-
-    return result
-  }, [categories])
+    const result = [...withUnread, ...descendantsOnly, ...lastVisited]
+    return standalone ? result : result.slice(0, MAX_DISPLAY)
+  }, [categories, standalone])
 
   // Hide if disabled
   if (!enabled) {

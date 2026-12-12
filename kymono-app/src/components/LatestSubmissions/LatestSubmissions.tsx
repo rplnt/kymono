@@ -1,7 +1,8 @@
 import { CONFIG_PATHS } from '@/config'
+import type { ModuleProps } from '@/components/HomeModule'
 import { SubmissionsList } from '@/components/FriendsSubmissions/SubmissionsList'
 
-export function LatestSubmissions({ forceRefresh }: { forceRefresh?: boolean }) {
+export function LatestSubmissions({ forceRefresh, standalone }: ModuleProps) {
   return (
     <SubmissionsList
       title="latest.submissions"
@@ -12,6 +13,7 @@ export function LatestSubmissions({ forceRefresh }: { forceRefresh?: boolean }) 
       maxPath={CONFIG_PATHS.LATEST_SUBMISSIONS_MAX}
       defaultEnabled={false}
       forceRefresh={forceRefresh}
+      standalone={standalone}
     />
   )
 }

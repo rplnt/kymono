@@ -50,7 +50,9 @@
   --font-size-sm: 0.875rem;
   --font-size-lg: 1.125rem;
   --font-size-xl: 1.25rem;
-  --font-size-menu: 2.5rem;
+  /* In px: the bar has a fixed height, which a letter and the word under it have to fit */
+  --font-size-menu-letter: 28px;
+  --font-size-menu-word: 11px;
 
   --line-height-tight: 1.2;
   --line-height-normal: 1.5;
@@ -88,7 +90,8 @@
 /* A phone: a smaller menu, less padding */
 @media (max-width: 640px) {
   :root {
-    --font-size-menu: 2rem;
+    --font-size-menu-letter: 24px;
+    --font-size-menu-word: 9px;
     --menu-height: 48px;
     --content-padding: var(--space-3);
   }
@@ -224,11 +227,21 @@ a {
   list-style: none;
   z-index: 100;
   box-shadow: var(--shadow-glow);
+  /* With modules added to it, it can be wider than a phone: it then scrolls sideways */
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+#main-menu::-webkit-scrollbar {
+  display: none;
 }
 
 .menu-item {
   position: relative;
   display: flex;
+  flex-shrink: 0;
   list-style: none;
 }
 
@@ -247,13 +260,29 @@ a {
 }
 
 .btn-menu {
-  padding: 0 var(--space-5);
-  font-size: var(--font-size-menu);
-  font-weight: 500;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 64px;
+  padding: 0 var(--space-3);
   color: var(--color-text-secondary);
-  letter-spacing: 0.05em;
   position: relative;
   line-height: 1;
+}
+
+.menu-letter {
+  font-size: var(--font-size-menu-letter);
+  font-weight: 500;
+}
+
+.menu-word {
+  font-size: var(--font-size-menu-word);
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+}
+
+/* Darker than the letter. On the open page's button it is as dark as the letter there. */
+.btn-menu:not(.active) .menu-word {
+  color: var(--color-text-muted);
 }
 
 .btn-menu::after {
@@ -344,7 +373,15 @@ a {
 
 @media (max-width: 640px) {
   .btn-menu {
-    padding: 0 var(--space-3);
+    gap: 2px;
+    min-width: 44px;
+    padding: 0 var(--space-1);
+  }
+
+  /* Over the corner of a smaller letter. Not the one on the sidebar's button. */
+  a.btn-menu + .menu-badge {
+    top: 2px;
+    right: 1px;
   }
 }
 
@@ -698,6 +735,7 @@ a {
 .setting-checkbox {
   width: 28px;
   height: 28px;
+  flex-shrink: 0;
   accent-color: var(--color-phosphor);
   cursor: pointer;
 }
@@ -738,6 +776,8 @@ a {
 }
 
 .setting-order-toggle {
+  /* A long name wraps, rather than pushing the buttons below it */
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -752,6 +792,18 @@ a {
 .setting-order-arrows {
   display: flex;
   gap: var(--space-1);
+}
+
+/* The letters are of different widths, the buttons not */
+#root .setting-order-btn {
+  min-width: 30px;
+  text-align: center;
+}
+
+.setting-order-hint {
+  padding: var(--space-2) var(--space-4) 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
 }
 
 /* At the end of the list, the arrow that cannot move further is all but gone */

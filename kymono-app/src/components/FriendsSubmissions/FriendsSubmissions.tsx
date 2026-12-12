@@ -1,8 +1,9 @@
 import { useFriends } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
+import type { ModuleProps } from '@/components/HomeModule'
 import { SubmissionsList } from './SubmissionsList'
 
-export function FriendsSubmissions({ forceRefresh }: { forceRefresh?: boolean }) {
+export function FriendsSubmissions({ forceRefresh, standalone }: ModuleProps) {
   const { isFriend } = useFriends()
   return (
     <SubmissionsList
@@ -14,6 +15,7 @@ export function FriendsSubmissions({ forceRefresh }: { forceRefresh?: boolean })
       maxPath={CONFIG_PATHS.FRIENDS_SUBMISSIONS_MAX}
       filter={(item) => isFriend(item.creatorId)}
       forceRefresh={forceRefresh}
+      standalone={standalone}
     />
   )
 }

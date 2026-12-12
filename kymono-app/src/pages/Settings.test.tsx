@@ -102,6 +102,28 @@ describe('Settings page', () => {
     expect(card('Hot Nodes').queryByLabelText('show')).not.toBeInTheDocument()
   })
 
+  it('puts modules in the menu between K and M, in their order', async () => {
+    renderApp('/settings')
+    const menu = () =>
+      Array.from(document.querySelectorAll('#main-menu a.btn-menu')).map((el) =>
+        Array.from(el.children, (part) => part.textContent).join(' ')
+      )
+    const toggle = (label: string) => screen.getByRole('button', { name: `${label} in the menu` })
+    expect(menu()).toEqual(['H home', 'B book', 'K kacka', 'M mail'])
+
+    // Off on Home, and can be in the menu all the same
+    await userEvent.click(toggle('Latest Submissions'))
+    await userEvent.click(toggle('Most Populated Nodes'))
+
+    expect(menu()).toEqual(['H home', 'B book', 'K kacka', 'M mpn', 'L last', 'M mail'])
+    expect(toggle('Latest Submissions')).toHaveAttribute('aria-pressed', 'true')
+    expect(stored().home).toEqual({ latestSubmissionsMenu: true, mpnMenu: true })
+
+    await userEvent.click(toggle('Most Populated Nodes'))
+
+    expect(menu()).toEqual(['H home', 'B book', 'K kacka', 'L last', 'M mail'])
+  })
+
   it('resets the config only after confirmation', async () => {
     renderApp('/settings')
     await userEvent.click(within(row('Display full timestamps')).getByRole('checkbox'))

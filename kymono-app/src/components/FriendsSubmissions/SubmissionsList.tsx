@@ -4,11 +4,12 @@ import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
 import { fetchFriendsSubmissions, formatRelativeString } from '@/utils'
 import { HomeModule, useModuleData } from '@/components/HomeModule'
+import type { ModuleProps } from '@/components/HomeModule'
 import { FeedEntry } from './FeedEntry'
 
 const NO_ITEMS: FriendSubmission[] = []
 
-interface SubmissionsListProps {
+interface SubmissionsListProps extends ModuleProps {
   title: string
   slug?: string
   emptyMessage: string
@@ -19,7 +20,6 @@ interface SubmissionsListProps {
   maxPath: string
   defaultEnabled?: boolean
   filter?: (item: FriendSubmission) => boolean
-  forceRefresh?: boolean
 }
 
 export function SubmissionsList({
@@ -32,8 +32,10 @@ export function SubmissionsList({
   defaultEnabled = true,
   filter,
   forceRefresh,
+  standalone = false,
 }: SubmissionsListProps) {
-  const [enabled] = useConfigValue(enabledPath, defaultEnabled)
+  const [onHome] = useConfigValue(enabledPath, defaultEnabled)
+  const enabled = onHome || standalone
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
   const [perLoad] = useConfigValue<number>(countPath)
   const [max] = useConfigValue<number>(maxPath)
@@ -54,8 +56,8 @@ export function SubmissionsList({
   if (!enabled) return null
 
   const filtered = filter ? items.filter(filter) : items
-  const available = filtered.slice(0, max)
-  const visible = available.slice(0, loads * perLoad)
+  const available = standalone ? filtered : filtered.slice(0, max)
+  const visible = standalone ? available : available.slice(0, loads * perLoad)
   const nextBatch = Math.min(perLoad, available.length - visible.length)
 
   return (

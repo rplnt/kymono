@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { CONFIG_PATHS, DEFAULT_MODULE_ORDER } from '@/config'
+import { CONFIG_PATHS } from '@/config'
 import { useConfig } from '@/contexts'
 import { useTitle } from '@/utils/useTitle'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import { getVisitHistory, truncate } from '@/utils'
 import { NodeLink } from '@/components/NodeLink'
-import { MODULES } from './homeModules'
+import { useOrderedModules } from './useOrderedModules'
 
 export function Home() {
   useTitle('Home')
@@ -17,13 +17,7 @@ export function Home() {
 
   const history = useMemo(() => getVisitHistory().reverse(), [])
 
-  const sortedModules = useMemo(() => {
-    const modulesWithOrder = MODULES.map((mod) => ({
-      ...mod,
-      order: getValue<number>(mod.orderPath, DEFAULT_MODULE_ORDER.indexOf(mod.id)),
-    }))
-    return modulesWithOrder.sort((a, b) => a.order - b.order)
-  }, [getValue])
+  const sortedModules = useOrderedModules()
 
   const twoColumn = getValue<boolean>(CONFIG_PATHS.TWO_COLUMN_LAYOUT, true)
 

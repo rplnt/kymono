@@ -37,6 +37,7 @@ export function FeedEntry({
         <img
           src={creatorImageUrl}
           alt=""
+          loading="lazy"
           className="fs-avatar avatar-img"
           onClick={() => navigate(`/id/${creatorId}`)}
         />

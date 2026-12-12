@@ -4,6 +4,7 @@ import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
 import { fetchFriendsSubmissions, getVisitedSet } from '@/utils'
 import { HomeModule, useModuleData } from '@/components/HomeModule'
+import type { ModuleProps } from '@/components/HomeModule'
 import { NodeLink } from '@/components/NodeLink'
 
 const MAX_DISPLAY = 8
@@ -20,8 +21,9 @@ interface HotNode {
   latestCreatedAt: string
 }
 
-export function HotNodes({ forceRefresh }: { forceRefresh?: boolean }) {
-  const [enabled] = useConfigValue<boolean>(CONFIG_PATHS.HOT_NODES_ENABLED)
+export function HotNodes({ forceRefresh, standalone = false }: ModuleProps) {
+  const [onHome] = useConfigValue<boolean>(CONFIG_PATHS.HOT_NODES_ENABLED)
+  const enabled = onHome || standalone
   const {
     data: submissions,
     loading,
@@ -55,11 +57,11 @@ export function HotNodes({ forceRefresh }: { forceRefresh?: boolean }) {
       }
     }
 
-    return Array.from(grouped.values())
+    const hot = Array.from(grouped.values())
       .filter((node) => node.count >= MIN_SUBMISSIONS && !IGNORED_PARENTS.has(node.parentId))
       .sort((a, b) => b.count - a.count || (b.latestCreatedAt > a.latestCreatedAt ? 1 : -1))
-      .slice(0, MAX_DISPLAY)
-  }, [submissions])
+    return standalone ? hot : hot.slice(0, MAX_DISPLAY)
+  }, [submissions, standalone])
 
   const visited = getVisitedSet()
 

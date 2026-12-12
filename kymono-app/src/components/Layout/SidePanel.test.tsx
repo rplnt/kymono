@@ -65,7 +65,7 @@ describe('side panel', () => {
     await screen.findByRole('heading', { name: 'Some forum' })
     await openSidebar()
 
-    await userEvent.click(screen.getByText('book'))
+    await userEvent.click(screen.getByRole('button', { name: 'book' }))
 
     expect(await screen.findByText('unbook')).toBeInTheDocument()
     expect(backend.posts('/id/500/')[0].form).toEqual({ event: 'book', anticsrf: 'test-anticsrf' })
@@ -312,7 +312,7 @@ describe('reply badge on a node page', () => {
     await openSidebar()
 
     expect(sidebarIsOpen()).toBe(true)
-    expect(screen.getByText('book')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'book' })).toBeInTheDocument()
     expect(screen.queryByText('newest reply')).not.toBeInTheDocument()
     expect(badgeOn('Home')).toBe('2')
   })
@@ -349,7 +349,7 @@ describe('configure link', () => {
   it('is not offered to anybody else', async () => {
     await openNode({ node_creator: '2000', node_permission: 'access' })
 
-    expect(screen.getByText('book')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'book' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'configure' })).not.toBeInTheDocument()
   })
 })
@@ -397,7 +397,7 @@ describe('user links', () => {
   it('are not shown for a node that is not a user', async () => {
     await openNode({ template_id: '3' })
 
-    expect(screen.getByText('book')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'book' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'movement' })).not.toBeInTheDocument()
   })
 })
@@ -498,7 +498,7 @@ describe('search link', () => {
     await screen.findByRole('heading', { name: 'Some forum' })
     await openSidebar()
 
-    expect(screen.getByText('book')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'book' })).toBeInTheDocument()
     const link = screen.getByRole('link', { name: /Search/ })
     expect(link).toHaveAttribute('href', '#/search')
     expect(link.closest('.side-panel-footer')).not.toBeNull()
