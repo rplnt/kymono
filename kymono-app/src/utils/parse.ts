@@ -26,6 +26,10 @@ import {
   htmlToText,
 } from './html'
 
+/** What the site shows for a node or user without a picture. */
+export const PLACEHOLDER_IMAGE_URL = `${config.apiBase}/images/nodes/.gif`
+
+/** Where the picture of a node would be. Whether there is one only the server knows. */
 export function getImageUrl(nodeId: string): string {
   if (!nodeId || nodeId.length < 2) return ''
   // On localhost the mock server has pictures of the mock users, and sends the rest to the site

@@ -6,6 +6,7 @@ import { config } from '@/config'
 import { FriendsOnline } from '@/components/FriendsOnline'
 import { PeopleList } from '@/components/PeopleList'
 import { LatestReplies } from '@/components/LatestReplies'
+import { NodeImage } from '@/components/NodeImage'
 import { NodeLink } from '@/components/NodeLink'
 import { fetchRepliesData, fetchPeopleData, toggleBookmark, getRequestCount } from '@/utils'
 import type { LatestReply, NodeData, Person } from '@/types'
@@ -197,14 +198,7 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
           {showLists && userId && (
             <div className="side-panel-self">
               <NodeLink id={userId} className="friend-name side-panel-self-link" onClick={onClose}>
-                <img
-                  src={getImageUrl(userId)}
-                  alt=""
-                  className="friend-icon avatar-img"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none'
-                  }}
-                />
+                <NodeImage src={getImageUrl(userId)} className="friend-icon avatar-img" />
                 {userName ?? people.find((p) => p.userId === userId)?.login ?? 'my node'}
               </NodeLink>
             </div>
@@ -221,7 +215,7 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
               {/* Node icon/image */}
               {currentNode.nodeImageUrl && (
                 <div className="node-image">
-                  <img src={currentNode.nodeImageUrl} alt={currentNode.name} />
+                  <NodeImage src={currentNode.nodeImageUrl} alt={currentNode.name} />
                 </div>
               )}
 

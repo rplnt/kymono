@@ -98,6 +98,12 @@ def mock_users() -> set[str]:
     return users
 
 
+PLACEHOLDER_IMAGE = """<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50">
+<rect width="50" height="50" fill="#333"/>
+<path d="M15 15l20 20M35 15l-20 20" stroke="#777" stroke-width="3"/>
+</svg>"""
+
+
 def user_image(user_id: str) -> str:
     """A picture for a user, in a color of their own. It is filled to the edges, so that how
     the app crops and rounds it can be seen."""
@@ -612,6 +618,14 @@ async def check_new_mail(request: Request) -> Response:
     count = 0 if MAIL_READ else random.randint(0, 5)
     print(f"MOCK check_new_mail: {count}")
     return PlainTextResponse(str(count))
+
+
+@app.get("/images/nodes/.gif")
+async def get_placeholder_image() -> Response:
+    """What the site shows for a node without a picture."""
+    if not PROXY_MODE:
+        return Response(content=PLACEHOLDER_IMAGE, media_type="image/svg+xml")
+    return RedirectResponse(f"{PROXY_HOST or SITE}/images/nodes/.gif")
 
 
 @app.get("/images/nodes/{first}/{second}/{name}")

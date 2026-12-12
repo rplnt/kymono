@@ -41,7 +41,8 @@ characters.
 
 Pictures (`/images/nodes/...`) are made up for the signed-in user (`MOCK_USER` in `main.py`, the
 same as `kymono.userId` in `../kymono-app/public/index.html`) and for every user in the pages
-in `html/base/`. Any other picture redirects to the real site, as all do in proxy mode.
+in `html/base/`, and so is the placeholder (`/images/nodes/.gif`), which the app shows when a
+picture does not load. Any other picture redirects to the real site, as all do in proxy mode.
 
 Writes are accepted without being stored, with one exception: configuring a node (title,
 content, parent) is kept in memory until the server stops, so that the configuration view

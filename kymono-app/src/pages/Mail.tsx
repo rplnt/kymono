@@ -24,6 +24,7 @@ import type { OlderMail } from '@/utils/olderMail'
 import { loadUnseenMail, saveUnseenMail } from '@/utils/mailUnseen'
 import { suggestUsers } from '@/utils/userSuggestions'
 import { LoadNextPage } from '@/components/LoadNextPage'
+import { NodeImage } from '@/components/NodeImage'
 import { NodeLink } from '@/components/NodeLink'
 import { UserSuggestions } from '@/components/UserSuggestions'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
@@ -569,9 +570,8 @@ export function Mail() {
           >
             &larr;
           </button>
-          <img
+          <NodeImage
             src={getImageUrl(selectedConversation)}
-            alt=""
             className="mail-avatar avatar-img"
             onClick={() => navigate(`/id/${selectedConversation}`)}
           />
@@ -592,9 +592,8 @@ export function Mail() {
             {activeConversation.messages.map((msg) => (
               <div key={msg.id} className="mail-entry">
                 <div className="mail-meta">
-                  <img
+                  <NodeImage
                     src={getImageUrl(msg.fromId)}
-                    alt=""
                     className="mail-avatar avatar-img"
                     onClick={() => navigate(`/id/${msg.fromId}`)}
                   />
@@ -665,9 +664,8 @@ export function Mail() {
                 window.scrollTo(0, 0)
               }}
             >
-              <img
+              <NodeImage
                 src={getImageUrl(conv.otherUserId)}
-                alt=""
                 className="mail-avatar avatar-img"
                 onClick={(e) => {
                   e.stopPropagation()

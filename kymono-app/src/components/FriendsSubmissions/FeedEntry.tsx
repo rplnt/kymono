@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { NodeImage } from '@/components/NodeImage'
 import { NodeLink } from '@/components/NodeLink'
 
 interface FeedEntryProps {
@@ -34,9 +35,8 @@ export function FeedEntry({
   return (
     <div className="fs-entry">
       <div className="fs-meta">
-        <img
+        <NodeImage
           src={creatorImageUrl}
-          alt=""
           loading="lazy"
           className="fs-avatar avatar-img"
           onClick={() => navigate(`/id/${creatorId}`)}

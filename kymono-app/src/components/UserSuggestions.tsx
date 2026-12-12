@@ -1,4 +1,5 @@
 import { getImageUrl } from '@/utils/parse'
+import { NodeImage } from '@/components/NodeImage'
 import type { SuggestedUser } from '@/utils/userSuggestions'
 
 interface UserSuggestionsProps {
@@ -30,12 +31,7 @@ export function UserSuggestions({ users, active, onPick, floating }: UserSuggest
           className={`user-suggestion${i === active ? ' user-suggestion-active' : ''}`}
           onClick={() => onPick(user)}
         >
-          <img
-            // Not every id has a picture to ask for
-            src={getImageUrl(user.userId) || undefined}
-            alt=""
-            className="user-suggestion-avatar avatar-img"
-          />
+          <NodeImage src={getImageUrl(user.userId)} className="user-suggestion-avatar avatar-img" />
           <span className="user-suggestion-label">{user.login}</span>
         </div>
       ))}
