@@ -77,6 +77,13 @@ export interface FriendSubmission {
   karma: number
 }
 
+// Lists the server gives a page at a time, as many items as the reader's listing amount
+export interface Page<T> {
+  items: T[]
+  /** Where the next page starts; null when this is the last one */
+  nextOffset: number | null
+}
+
 // Mail types
 export interface MailMessage {
   id: string
@@ -234,31 +241,22 @@ export interface SearchResult {
   creatorImageUrl: string
 }
 
-/** One request to the site's search: one page of results, as many as the reader's listing amount. */
-export interface SearchPage {
-  results: SearchResult[]
-  listingAmount: number
-}
-
 /** Which K of a node's subtree: all of it, the reader's own (my_K), or what the reader gave (given_K). */
 export type NodeKType = 'k' | 'my_k' | 'given_k'
 
 /** One page of a node's K list. */
-export interface NodeKPage {
+export interface NodeKPage extends Page<KItem> {
   /** The node as the side panel shows it */
   node: NodeData
-  items: KItem[]
-  /** Page size the server used: the reader's own listing amount */
-  listingAmount: number
-  offset: number
   anticsrf?: string
 }
 
 // Combined node + children response
 export interface NodeResponse {
   node: NodeData
-  children: NodeComment[]
-  listingAmount: number
-  offset: number
+  /** The first page of them */
+  children: Page<NodeComment>
+  /** When the reader was here before: what came later is new. Reading the node moves it to now. */
+  lastVisit?: Date
   anticsrf?: string
 }

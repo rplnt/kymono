@@ -13,7 +13,8 @@ import type {
   FriendSubmission,
   MailMessage,
   SearchOrder,
-  SearchPage,
+  SearchResult,
+  Page,
 } from '@/types'
 import { config } from '@/config'
 import {
@@ -24,7 +25,6 @@ import {
   parseChildJson,
   parseConfigureJson,
   parseStatsJson,
-  parseNodeKJson,
   parseKItem,
   parseLastKItem,
   parseReply,
@@ -33,10 +33,12 @@ import {
   parseSearchJson,
 } from './parse'
 import { parseServerDate } from './date'
+import { nextPageOffset } from './paging'
 import type { FilterQuery } from './nodeFilter'
 import type {
   RawBookmarkCategory,
   RawPeopleItem,
+  RawChild,
   RawNodeResponse,
   RawConfigureResponse,
   RawStatsResponse,
@@ -46,6 +48,7 @@ import type {
   RawReply,
   RawFriendSubmission,
   RawMailMessage,
+  RawMailPage,
   RawSearchResponse,
 } from './parse'
 
@@ -253,26 +256,30 @@ export function fetchFriendsSubmissions(force = false): Promise<FriendSubmission
   )
 }
 
-export interface KDataResult {
-  items: KItem[]
+export interface KDataResult extends Page<KItem> {
   /** Needed to give K from the list; absent if the deployed template predates it. */
   anticsrf?: string
 }
 
+function kPage(items: RawKItem[] | null, meta: RawKNode | null, offset: number): Page<KItem> {
+  const parsed = (items || []).map(parseKItem)
+  return {
+    items: parsed,
+    nextOffset: nextPageOffset(offset, parsed.length, Number(meta?.listing_amount) || 0),
+  }
+}
+
+/** The first page of the site-wide K. The ones after it: fetchNodeK of the K node. */
 export function fetchKData(force = false): Promise<KDataResult> {
   return cachedFetch(
     'k',
     async () => {
       const html = await fetchPage(`${config.apiBase}/id/${config.kNodeId}/${config.templates.k}`)
       const items = extractJson<RawKItem[]>(html, 'kymono.k')
+      const meta = extractJson<RawKNode>(html, 'kymono.kNode')
       // An empty list comes as null: the block beside it tells that the page itself was read
-      if (!items && !extractJson<RawKNode>(html, 'kymono.kNode')) {
-        throw new Error('Failed to parse k data')
-      }
-      return {
-        items: (items || []).map(parseKItem),
-        anticsrf: extractAnticsrf(html),
-      }
+      if (!items && !meta) throw new Error('Failed to parse k data')
+      return { ...kPage(items, meta, 0), anticsrf: extractAnticsrf(html) }
     },
     force
   )
@@ -298,6 +305,8 @@ export function fetchLastKData(
             })
       return {
         items: requireJson<RawLastKItem[]>(html, 'kymono.lastk', 'last K').map(parseLastKItem),
+        // The server gives all of it
+        nextOffset: null,
         anticsrf: extractAnticsrf(html),
       }
     },
@@ -305,22 +314,45 @@ export function fetchLastKData(
   )
 }
 
-export interface MailDataResult {
-  messages: MailMessage[]
+export interface MailDataResult extends Page<MailMessage> {
   anticsrf?: string
+  /** Whether the server gives mail by pages; a template that predates them gives the latest only */
+  paged: boolean
 }
 
-async function loadMail(url: string): Promise<MailDataResult> {
-  const html = await fetchPage(url)
+async function loadMail(url: string, offset = 0, init?: RequestInit): Promise<MailDataResult> {
+  const html = await fetchPage(url, init)
+  const mail = extractJson<RawMailMessage[]>(html, 'kymono.mail')
+  const page = extractJson<RawMailPage>(html, 'kymono.mailPage')
+  // No mail comes as null: the block beside it tells that the page itself was read
+  if (!mail && !page) throw new Error('Failed to parse mail data')
+  const items = (mail || []).map(parseMailMessage)
   return {
-    messages: requireJson<RawMailMessage[]>(html, 'kymono.mail', 'mail').map(parseMailMessage),
+    items,
+    nextOffset: nextPageOffset(offset, items.length, Number(page?.listing_amount) || 0),
     anticsrf: extractAnticsrf(html),
+    paged: page !== null,
   }
 }
 
-/** Reads the mail without marking any of it read. */
+/** Reads the latest page of mail without marking any of it read. */
 export function fetchMailData(force = false): Promise<MailDataResult> {
   return cachedFetch('mail', () => loadMail(templateUrl(config.templates.mail)), force)
+}
+
+/**
+ * A page of mail older than the latest one, by how much mail is newer than it. With a login,
+ * only the mail exchanged with that user, counted by itself: it is the filter of the site's
+ * own mail form. Never cached, and marks nothing read.
+ */
+export function fetchOlderMail(offset: number, login?: string): Promise<MailDataResult> {
+  return loadMail(templateUrl(config.templates.mail), offset, {
+    method: 'POST',
+    body: formBody({
+      ...(login && { template_event: 'filter_by', search_type: 'mail_both', mail_to: login }),
+      get_children_offset: String(offset),
+    }),
+  })
 }
 
 /**
@@ -341,6 +373,26 @@ export function markMailRead(): Promise<MailDataResult> {
 }
 
 const NO_PERMISSION = "you don't have permissions for viewing this data node"
+
+/**
+ * One page of the children of a node. Linked nodes (hardlinks) are put among the others by
+ * the server after it has counted them off, so only the others say how far the page got.
+ */
+function childrenPage(
+  data: RawNodeResponse,
+  offset: number,
+  toComment: (raw: RawChild) => NodeComment
+): Page<NodeComment> {
+  const items = (data.children || []).map(toComment)
+  const own = items.filter((child) => !child.isHardlink).length
+  return {
+    items,
+    nextOffset: nextPageOffset(offset, items.length, Number(data.listing_amount) || 0, own),
+  }
+}
+
+const lastVisitOf = (data: RawNodeResponse) =>
+  data.node.last_visit ? parseServerDate(data.node.last_visit) : undefined
 
 const nodeRequests = new Map<string, Promise<NodeResponse>>()
 
@@ -365,7 +417,7 @@ export function fetchNodeData(nodeId: string, templateId?: string): Promise<Node
       throw new Error('Failed to parse node data')
     }
 
-    const lastVisit = data.node.last_visit ? parseServerDate(data.node.last_visit) : undefined
+    const lastVisit = lastVisitOf(data)
     return {
       node: parseNodeJson(
         data.node,
@@ -374,15 +426,42 @@ export function fetchNodeData(nodeId: string, templateId?: string): Promise<Node
         data.nodeImageUrl,
         data.creatorImageUrl
       ),
-      children: (data.children || []).map((c) => parseChildJson(c, lastVisit)),
-      listingAmount: data.listing_amount,
-      offset: data.offset,
+      children: childrenPage(data, 0, (c) => parseChildJson(c, lastVisit)),
+      lastVisit,
       anticsrf: data.anticsrf,
     }
   })().finally(() => nodeRequests.delete(key))
 
   nodeRequests.set(key, promise)
   return promise
+}
+
+/**
+ * A page of a node's children after the first one, to go under the `listed` ones.
+ *
+ * Every page the server shows counts as a visit, so it would have nothing new from the second
+ * one on: what is new is told by `lastVisit`, from before the first. It also marks a comment as
+ * cut off from its thread (an orphan) when its parent is on an earlier page, which is not so
+ * when that one is listed.
+ */
+export async function fetchMoreChildren(
+  nodeId: string,
+  offset: number,
+  listed: NodeComment[],
+  lastVisit: Date | undefined
+): Promise<Page<NodeComment>> {
+  const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.node}`, {
+    method: 'POST',
+    body: formBody({ get_children_offset: String(offset) }),
+  })
+  const data = extractJson<RawNodeResponse>(html, 'kymono.node')
+  if (!data) {
+    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node data')
+  }
+  const listedIds = new Set(listed.map((comment) => comment.id))
+  return childrenPage(data, offset, (c) =>
+    parseChildJson(listedIds.has(c.node_parent) ? { ...c, orphan: 0 } : c, lastVisit)
+  )
 }
 
 // What the site's filter form calls the two things the app filters by
@@ -392,20 +471,22 @@ const FILTER_SEARCH_TYPE: Record<FilterQuery['kind'], string> = {
 }
 
 /**
- * The comments under a node that match a filter: all of them at once, from anywhere in
- * the thread. It is the site's own "filter_by", the node page asked for by form.
+ * A page of the comments under a node that match a filter, from anywhere in the thread. It is
+ * the site's own "filter_by", the node page asked for by form; `offset` counts the matches.
  */
 export async function fetchFilteredChildren(
   nodeId: string,
   filter: FilterQuery,
-  anticsrf: string | undefined
-): Promise<NodeComment[]> {
+  anticsrf: string | undefined,
+  offset = 0
+): Promise<Page<NodeComment>> {
   const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.node}`, {
     method: 'POST',
     body: formBody({
       template_event: 'filter_by',
       search_type: FILTER_SEARCH_TYPE[filter.kind],
       node_content: filter.value,
+      get_children_offset: offset > 0 ? String(offset) : undefined,
       anticsrf,
     }),
   })
@@ -415,10 +496,10 @@ export async function fetchFilteredChildren(
       html.includes(NO_PERMISSION) ? NO_PERMISSION : `Failed to filter node ${nodeId}`
     )
   }
-  const lastVisit = data.node.last_visit ? parseServerDate(data.node.last_visit) : undefined
+  const lastVisit = lastVisitOf(data)
   // A match whose parent is not a match comes marked as an orphan, as a comment cut off from
   // its thread is. Here every match is out of its thread, so the mark says nothing.
-  return (data.children || []).map((c) => parseChildJson({ ...c, orphan: 0 }, lastVisit))
+  return childrenPage(data, offset, (c) => parseChildJson({ ...c, orphan: 0 }, lastVisit))
 }
 
 /** What the configuration form of a node needs. Never cached: it is edited from. */
@@ -457,26 +538,42 @@ export async function fetchNodeK(nodeId: string, kType: NodeKType, offset = 0): 
   if (!meta) {
     throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node K')
   }
-  return parseNodeKJson(meta, extractJson<RawKItem[]>(html, 'kymono.k'), extractAnticsrf(html))
+  return {
+    node: parseNodeJson(meta.node, false, 0, meta.nodeImageUrl, meta.creatorImageUrl),
+    ...kPage(extractJson<RawKItem[]>(html, 'kymono.k'), meta, offset),
+    anticsrf: extractAnticsrf(html),
+  }
 }
 
 /**
- * One search, as the site's search page makes it: on its node, with what its form posts.
- * The server gives one page of results, as many as the reader's listing amount; there is no paging.
+ * One page of a search, as the site's search page makes it: on its node, with what its form posts.
  */
-export async function fetchSearch(query: string, order: SearchOrder): Promise<SearchPage> {
+export async function fetchSearch(
+  query: string,
+  order: SearchOrder,
+  offset = 0
+): Promise<Page<SearchResult>> {
   const html = await fetchPage(
     `${config.apiBase}/id/${config.searchNodeId}/${config.templates.search}`,
     {
       method: 'POST',
-      body: formBody({ search: query, order_by: order, template_event: 'search' }),
+      body: formBody({
+        search: query,
+        order_by: order,
+        template_event: 'search',
+        get_children_offset: offset > 0 ? String(offset) : undefined,
+      }),
     }
   )
   const raw = extractJson<RawSearchResponse>(html, 'kymono.search')
   if (!raw) {
     throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse search results')
   }
-  return parseSearchJson(raw)
+  const items = parseSearchJson(raw)
+  return {
+    items,
+    nextOffset: nextPageOffset(offset, items.length, Number(raw.listing_amount) || 0),
+  }
 }
 
 // ---------------------------------------------------------------------------

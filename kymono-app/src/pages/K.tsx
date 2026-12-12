@@ -1,13 +1,16 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import type { KItem } from '@/types'
+import type { KItem, Page } from '@/types'
 import { useConfigValue } from '@/contexts'
-import { fetchKData, fetchLastKData } from '@/utils'
+import { fetchKData, fetchLastKData, fetchNodeK } from '@/utils'
 import { useTitle } from '@/utils/useTitle'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
 import { useHistoryState } from '@/utils/useHistoryState'
-import { CONFIG_PATHS } from '@/config'
+import { dropLaterPages, usePagedList } from '@/utils/paging'
+import type { LaterPages } from '@/utils/paging'
+import { config, CONFIG_PATHS } from '@/config'
 import { KItemCard } from '@/components/KItemCard'
+import { LoadNextPage } from '@/components/LoadNextPage'
 
 type KTab = 'k' | '1h' | '1d' | '1w'
 
@@ -26,7 +29,7 @@ const isNsfw = (item: KItem) =>
 
 export function K() {
   useTitle('K')
-  const [items, setItems] = useState<KItem[]>([])
+  const [firstPage, setFirstPage] = useState<Page<KItem> | null>(null)
   const [anticsrf, setAnticsrf] = useState<string | undefined>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -41,6 +44,11 @@ export function K() {
   const [autoLoadOnScroll] = useConfigValue<boolean>(CONFIG_PATHS.K_AUTO_LOAD_SCROLL)
   const [nsfwFilter, setNsfwFilter] = useConfigValue<boolean>(CONFIG_PATHS.K_NSFW_FILTER)
   const [visibleCount, setVisibleCount] = useHistoryState('k.visible', INITIAL_VISIBLE)
+  const [later, setLater] = useHistoryState<LaterPages<KItem> | null>(
+    'k.later',
+    null,
+    dropLaterPages
+  )
   // Identifies the latest load, so a slow response for another tab is ignored
   const loadIdRef = useRef(0)
 
@@ -51,7 +59,7 @@ export function K() {
     try {
       const data = tab === 'k' ? await fetchKData(force) : await fetchLastKData(tab, force)
       if (loadId !== loadIdRef.current) return
-      setItems(data.items)
+      setFirstPage(data)
       setAnticsrf(data.anticsrf)
       setGeneration((g) => g + 1)
     } catch (err) {
@@ -63,7 +71,18 @@ export function K() {
     }
   }, [])
 
+  // Only K comes by pages: what got K lately (1H, 1D, 1W) is given whole
+  const paged = usePagedList({
+    listKey: activeTab,
+    first: firstPage,
+    later,
+    setLater,
+    fetchPage: (offset) => fetchNodeK(config.kNodeId, 'k', offset),
+  })
+  const { items, nextOffset } = paged
+
   usePullToRefresh(() => {
+    paged.clear()
     setVisibleCount(INITIAL_VISIBLE)
     return loadData(activeTab, true)
   })
@@ -84,10 +103,18 @@ export function K() {
     setVisibleCount(INITIAL_VISIBLE)
   }
 
+  // What is loaded is revealed first; the next page is asked for when there is none of it left
+  const { load: loadPage } = paged
+  const loadNext = useCallback(() => {
+    showNext()
+    loadPage()
+  }, [showNext, loadPage])
+  const canLoadNext = nextOffset !== null && !paged.loading && !paged.failed
+
   useProgressiveReveal({
-    enabled: !loading && !error && progressiveDisplay && autoLoadOnScroll && remaining > 0,
-    revealed: visibleCount,
-    onReveal: showNext,
+    enabled: !loading && !error && autoLoadOnScroll && (remaining > 0 || canLoadNext),
+    revealed: displayItems.length,
+    onReveal: remaining > 0 ? showNext : loadNext,
   })
 
   const tabBar = (
@@ -158,6 +185,14 @@ export function K() {
         <button className="btn btn-show-more" onClick={showNext}>
           display next ({remaining} remaining)
         </button>
+      )}
+      {remaining === 0 && (
+        <LoadNextPage
+          nextOffset={nextOffset}
+          loading={paged.loading}
+          failed={paged.failed}
+          onLoad={loadNext}
+        />
       )}
     </div>
   )

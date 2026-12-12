@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { ReactNode } from 'react'
 import type { NodeComment } from '@/types'
 import { MATCH_ORDER_LABELS, narrowWords } from '@/utils/nodeFilter'
 import type { FilterQuery, MatchOrder } from '@/utils/nodeFilter'
@@ -29,6 +30,10 @@ interface FilterResultsProps {
   shown: number
   batchSize: number
   onShowMore: () => void
+  /** The server has more matches than those loaded */
+  hasMore: boolean
+  /** Asks for them; shown once all the loaded ones are */
+  nextPage: ReactNode
   collapsed: Map<string, CollapseState>
   /** Must be stable between renders, as for a thread */
   onToggleCollapse: (commentId: string, hasChildren: boolean) => void
@@ -41,8 +46,8 @@ interface FilterResultsProps {
  * The comments of a node that match a filter, in place of its thread, under a line that
  * says what was looked for. They come from anywhere in it, so they are not indented, which
  * would make each look like an answer to the one above: a line is between them, and the
- * level of each shows as bars. The server gives all of them at once, so they are put in
- * another order and narrowed down further here, without asking it again.
+ * level of each shows as bars. Those that are loaded are put in another order and narrowed
+ * down further here, without asking the server again.
  */
 export function FilterResults({
   filter,
@@ -56,6 +61,8 @@ export function FilterResults({
   shown,
   batchSize,
   onShowMore,
+  hasMore,
+  nextPage,
   collapsed,
   onToggleCollapse,
   onEdit,
@@ -78,7 +85,8 @@ export function FilterResults({
         {matches && (
           <span className="filter-count">
             {narrowWords(narrow).length > 0 && `${narrowed.length} of `}
-            {matches.length} found
+            {matches.length}
+            {hasMore && '+'} found
           </span>
         )}
         <button className="filter-what" onClick={onEdit} title="Change the filter">
@@ -149,6 +157,7 @@ export function FilterResults({
           display next {Math.min(batchSize, remaining)} ({remaining} remaining)
         </button>
       )}
+      {matches && remaining <= 0 && nextPage}
     </>
   )
 }

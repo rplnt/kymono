@@ -1,9 +1,10 @@
 import { memo, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import type { MailMessage, Person } from '@/types'
+import type { MailMessage, Page, Person } from '@/types'
 import { useConfigValue, useUser } from '@/contexts'
 import {
   fetchMailData,
+  fetchOlderMail,
   fetchPeopleData,
   markMailRead,
   mailWasRead,
@@ -17,8 +18,12 @@ import { parseServerDate } from '@/utils/date'
 import { getImageUrl } from '@/utils/parse'
 import { useTitle } from '@/utils/useTitle'
 import { useContentLinks } from '@/utils/useContentLinks'
+import { joinPages, useNextPage } from '@/utils/paging'
+import { loadOlderMail, saveOlderMail } from '@/utils/olderMail'
+import type { OlderMail } from '@/utils/olderMail'
 import { loadUnseenMail, saveUnseenMail } from '@/utils/mailUnseen'
 import { suggestUsers } from '@/utils/userSuggestions'
+import { LoadNextPage } from '@/components/LoadNextPage'
 import { NodeLink } from '@/components/NodeLink'
 import { UserSuggestions } from '@/components/UserSuggestions'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
@@ -46,6 +51,11 @@ const isNewFor = (msg: MailMessage, userId: string | null, unseen: ReadonlySet<s
   msg.fromId !== userId && (!msg.read || unseen.has(msg.id))
 
 const NO_IDS: ReadonlySet<string> = new Set()
+const NO_MAIL: MailMessage[] = []
+
+interface LatestMail extends Page<MailMessage> {
+  paged: boolean
+}
 
 const MailBody = memo(function MailBody({ text }: { text: string }) {
   const html = useMemo(() => sanitizeMailHtml(text), [text])
@@ -251,7 +261,9 @@ export function Mail() {
   const navigate = useNavigate()
   const { userId: routeUserId } = useParams<{ userId?: string }>()
   const { userId } = useUser()
-  const [messages, setMessages] = useState<MailMessage[]>([])
+  const [latest, setLatest] = useState<LatestMail | null>(null)
+  // What was loaded by pages, with the latest page as it was then
+  const [older, setOlderState] = useState<OlderMail | null>(loadOlderMail)
   const [anticsrf, setAnticsrf] = useState<string | undefined>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -267,6 +279,18 @@ export function Mail() {
   // Unread mail the server was already asked to mark read
   const askedToReadRef = useRef(new Set<string>())
 
+  const setOlder = useCallback((next: OlderMail | null) => {
+    saveOlderMail(next)
+    setOlderState(next)
+  }, [])
+
+  // The latest page as it is now first: what was read since is read there
+  const messages = useMemo(
+    () => (latest ? joinPages(latest.items, older?.items ?? NO_MAIL) : NO_MAIL),
+    [latest, older]
+  )
+  const nextOffset = latest && (older ?? latest).nextOffset
+
   /** `quiet` keeps the current view on screen while loading (used after sending). */
   const loadData = useCallback(async (force = false, quiet = false) => {
     const loadId = ++loadIdRef.current
@@ -275,7 +299,7 @@ export function Mail() {
     try {
       const result = await fetchMailData(force)
       if (loadId !== loadIdRef.current) return
-      setMessages(result.messages)
+      setLatest(result)
       setAnticsrf(result.anticsrf)
     } catch (err) {
       if (loadId !== loadIdRef.current) return
@@ -286,7 +310,30 @@ export function Mail() {
     }
   }, [])
 
-  usePullToRefresh(() => loadData(true))
+  const nextPage = useNextPage(
+    async () => (nextOffset === null ? null : fetchOlderMail(nextOffset)),
+    (page) => {
+      if (!page || !latest) return
+      // Where the page has the newest mail of all, the server did not page
+      const ended = page.items.some((m) => m.id === latest.items[0]?.id)
+      setOlder({
+        items: joinPages(messages, page.items),
+        nextOffset: ended ? null : page.nextOffset,
+        since: page.items.at(-1)?.timestamp ?? older?.since ?? null,
+        complete: older?.complete ?? [],
+      })
+    }
+  )
+
+  const { cancel: cancelNextPage } = nextPage
+  /** Starts over from the latest mail */
+  const reload = useCallback(() => {
+    cancelNextPage()
+    setOlder(null)
+    return loadData(true)
+  }, [cancelNextPage, setOlder, loadData])
+
+  usePullToRefresh(reload)
 
   useEffect(() => {
     loadData()
@@ -331,6 +378,38 @@ export function Mail() {
     setJustOpened(NO_IDS)
   }, [selectedConversation])
 
+  // A conversation is loaded further by itself: a page of all mail may have none of it. The
+  // server finds it by the other user's login, so not before some of it is known, and not for
+  // mail to oneself, as every mail is to or from oneself.
+  const conversationLogin =
+    activeConversation && activeConversation.otherUserId !== userId
+      ? activeConversation.otherUserName
+      : ''
+  const conversationOffset =
+    nextOffset === null || older?.complete.includes(selectedConversation ?? '')
+      ? null
+      : (activeConversation?.messages.length ?? 0)
+  const conversationPage = useNextPage(
+    async () => ({
+      otherUserId: selectedConversation,
+      page: await fetchOlderMail(conversationOffset ?? 0, conversationLogin),
+    }),
+    ({ otherUserId, page }) => {
+      if (!latest || !otherUserId) return
+      const items = joinPages(messages, page.items)
+      const ended = page.nextOffset === null || items.length === messages.length
+      const complete = older?.complete ?? []
+      setOlder({
+        items,
+        nextOffset,
+        since: older?.since ?? latest.items.at(-1)?.timestamp ?? null,
+        complete: ended ? [...complete, otherUserId] : complete,
+      })
+    }
+  )
+  const { cancel: cancelConversationPage } = conversationPage
+  useEffect(() => cancelConversationPage, [selectedConversation, cancelConversationPage])
+
   // Opening a conversation is what reads its mail; looking at the list reads nothing
   useEffect(() => {
     if (!activeConversation?.hasUnread) return
@@ -367,13 +446,21 @@ export function Mail() {
       .then((result) => {
         mailWasRead()
         // Mail that came in after the list was loaded got marked read as well
-        const arrived = result.messages.filter((m) => m.fromId !== userId && !known.has(m.id))
+        const arrived = result.items.filter((m) => m.fromId !== userId && !known.has(m.id))
         if (arrived.length > 0) {
           remember([...newElsewhere, ...ids(arrived.filter((m) => !isOpen(m)))])
           setJustOpened((prev) => new Set([...prev, ...ids(arrived.filter(isOpen))]))
         }
-        setMessages(result.messages)
+        setLatest(result)
         setAnticsrf(result.anticsrf)
+        // The older mail was marked with it, and is not loaded again
+        setOlderState((prev) => {
+          if (!prev) return prev
+          const items = prev.items.map((m) => (m.toId === userId ? { ...m, read: true } : m))
+          const next = { ...prev, items }
+          saveOlderMail(next)
+          return next
+        })
       })
       .catch((err) => {
         // The mail stays unread, and is marked the next time it is loaded
@@ -423,12 +510,35 @@ export function Mail() {
   const formatTimestamp = (ts: string) =>
     fullTimestamps ? formatDate(parseServerDate(ts)) : formatRelativeString(ts)
 
+  const since = older?.since ?? latest?.items.at(-1)?.timestamp
+  const olderMail = nextOffset !== null && (
+    <>
+      <LoadNextPage
+        nextOffset={nextOffset}
+        loading={nextPage.loading}
+        failed={nextPage.failed}
+        onLoad={nextPage.load}
+        label="load older mail"
+      />
+      {/* A page may bring only mail in conversations already listed: this says it did come */}
+      {since && <p className="mail-since">loaded back to {formatDate(parseServerDate(since))}</p>}
+    </>
+  )
+  // A mail template that predates paging gives the latest mail only
+  const moreOnSite = latest && !latest.paged && (
+    <div className="mail-more">
+      <a href={`${config.externalBase}/id/24`} target="_blank" rel="noopener noreferrer">
+        more in /id/24
+      </a>
+    </div>
+  )
+
   // New conversation search view
   if (showNewConversation) {
     return (
       <div className="mail-view">
         <div className="mail-header">
-          <button className="mail-reload" onClick={() => loadData(true)} title="Reload">
+          <button className="mail-reload" onClick={reload} title="Reload">
             ↻
           </button>
         </div>
@@ -468,7 +578,7 @@ export function Mail() {
           <NodeLink id={selectedConversation} className="conv-header-name">
             {activeConversation?.otherUserName || `#${selectedConversation}`}
           </NodeLink>
-          <button className="mail-reload" onClick={() => loadData(true)} title="Reload">
+          <button className="mail-reload" onClick={reload} title="Reload">
             ↻
           </button>
         </div>
@@ -511,11 +621,18 @@ export function Mail() {
             </div>
           </div>
         )}
-        <div className="mail-more">
-          <a href={`${config.externalBase}/id/24`} target="_blank" rel="noopener noreferrer">
-            more in /id/24
-          </a>
-        </div>
+        {conversationLogin ? (
+          <LoadNextPage
+            nextOffset={conversationOffset}
+            loading={conversationPage.loading}
+            failed={conversationPage.failed}
+            onLoad={conversationPage.load}
+            label="load older messages"
+          />
+        ) : (
+          olderMail
+        )}
+        {moreOnSite}
       </div>
     )
   }
@@ -527,7 +644,7 @@ export function Mail() {
         <button className="btn-outline btn-small" onClick={() => setShowNewConversation(true)}>
           new mail
         </button>
-        <button className="mail-reload" onClick={() => loadData(true)} title="Reload">
+        <button className="mail-reload" onClick={reload} title="Reload">
           ↻
         </button>
       </div>
@@ -573,11 +690,8 @@ export function Mail() {
           ))}
         </div>
       )}
-      <div className="mail-more">
-        <a href={`${config.externalBase}/id/24`} target="_blank" rel="noopener noreferrer">
-          more in /id/24
-        </a>
-      </div>
+      {olderMail}
+      {moreOnSite}
     </div>
   )
 }
