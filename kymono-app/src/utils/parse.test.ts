@@ -261,14 +261,11 @@ describe('parseSearchResult', () => {
       listing_amount: 32,
       results: { '5': rawSearchResult({ node_id: '5' }), '9': rawSearchResult({ node_id: '9' }) },
     })
-    expect(page.results.map((r) => r.id)).toEqual(['5', '9'])
-    expect(parseSearchJson({ listing_amount: 32, results: false }).results).toEqual([])
+    expect(page.map((r) => r.id)).toEqual(['5', '9'])
+    expect(parseSearchJson({ listing_amount: 32, results: false })).toEqual([])
   })
 
   it('reads no results, which the template prints as null', () => {
-    expect(parseSearchJson({ listing_amount: '32', results: null })).toEqual({
-      results: [],
-      listingAmount: 32,
-    })
+    expect(parseSearchJson({ listing_amount: '32', results: null })).toEqual([])
   })
 })

@@ -297,7 +297,11 @@ describe('Node filter', () => {
   it('shows a long list of matches a part at a time', async () => {
     setStoredConfig({ 'node.progressiveComments': true, 'node.autoLoadCommentsOnScroll': false })
     const many = Array.from({ length: 70 }, (_, i) => ({ node_name: `tyres ${i + 1}` }))
-    mockBackend({ nodes: { '500': nodeResponse({ node_name: 'Winter cycling' }, many) } })
+    mockBackend({
+      nodes: {
+        '500': nodeResponse({ node_name: 'Winter cycling' }, many, { listing_amount: 100 }),
+      },
+    })
     renderApp('/id/500')
     await screen.findByRole('heading', { name: 'Winter cycling' })
 
@@ -312,6 +316,43 @@ describe('Node filter', () => {
     await userEvent.click(screen.getByRole('button', { name: 'display next 10 (10 remaining)' }))
     expect(shown()).toHaveLength(70)
     expect(screen.queryByRole('button', { name: /display next/ })).not.toBeInTheDocument()
+  })
+
+  it('loads the matches a page at a time, and says when there are more', async () => {
+    const backend = await openNode()
+    backend.data.nodes['500'].listing_amount = 2
+    await filterBy('tyres', 'Filter by text')
+
+    expect(await screen.findByText('2+ found')).toBeInTheDocument()
+    expect(shown()).toEqual(['comment-501', 'comment-502'])
+
+    await userEvent.click(screen.getByRole('button', { name: 'load next page' }))
+    expect(await screen.findByText('3 found')).toBeInTheDocument()
+    expect(shown()).toEqual(['comment-501', 'comment-502', 'comment-504'])
+    expect(screen.queryByRole('button', { name: 'load next page' })).not.toBeInTheDocument()
+    expect(backend.posts(NODE_PATH).map((r) => r.form)).toEqual([
+      expect.not.objectContaining({ get_children_offset: expect.anything() }),
+      expect.objectContaining({
+        template_event: 'filter_by',
+        node_content: 'tyres',
+        get_children_offset: '2',
+      }),
+    ])
+  })
+
+  it('starts a new filter from its first page', async () => {
+    const backend = await openNode()
+    backend.data.nodes['500'].listing_amount = 2
+    await filterBy('tyres', 'Filter by text')
+    await userEvent.click(await screen.findByRole('button', { name: 'load next page' }))
+    await screen.findByText('3 found')
+
+    await openFilter()
+    await userEvent.clear(field())
+    await userEvent.type(field(), 'lights')
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Filter by text' }))
+    expect(await screen.findByText('1 found')).toBeInTheDocument()
+    expect(shown()).toEqual(['comment-503'])
   })
 
   describe('narrowing the matches down', () => {

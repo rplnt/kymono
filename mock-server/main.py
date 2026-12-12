@@ -5,13 +5,20 @@ import json
 import random
 import re
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 
 app = FastAPI()
 
@@ -64,6 +71,7 @@ def form_fields(body: bytes, content_type: str) -> dict[str, str]:
 # are served with these applied, so that reading a node back shows the change.
 CONFIGURED: dict[str, dict[str, str]] = {}
 
+NODE_TEMPLATE = "9300812"
 CONFIGURE_TEMPLATE = "9352953"
 
 CONFIGURE_EVENTS = {
@@ -72,6 +80,33 @@ CONFIGURE_EVENTS = {
     "configure_content": ("node_content", "node_content"),
     "set_parent": ("new_parent", "node_parent"),
 }
+
+SITE = "https://kyberia.sk"
+
+# Mock mode: the signed-in user, as kymono-app/public/index.html has it
+MOCK_USER = "1203863"
+
+# How the saved pages name users, by their id
+USER_ID = re.compile(r'"(?:userId|node_creator|mail_from|mail_to)":\s*"?(\d+)')
+
+
+def mock_users() -> set[str]:
+    """The signed-in user and everybody in the saved lists (people, replies, K, mail...)."""
+    users = {MOCK_USER}
+    for file_path in (HTML_DIR / "base").glob("*.html"):
+        users.update(USER_ID.findall(file_path.read_text(encoding="utf-8")))
+    return users
+
+
+def user_image(user_id: str) -> str:
+    """A picture for a user, in a color of their own. It is filled to the edges, so that how
+    the app crops and rounds it can be seen."""
+    hue = int(user_id) * 137 % 360
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50">
+<rect width="50" height="50" fill="hsl({hue}, 60%, 40%)"/>
+<g fill="hsl({hue}, 70%, 80%)"><circle cx="25" cy="19" r="9"/><path d="M7 50a18 18 0 0 1 36 0z"/></g>
+</svg>"""
+
 
 MAIL_NODE = "24"
 MAIL_TEMPLATE = "9301411"
@@ -141,6 +176,61 @@ def with_configuration(node_id: str, html: str) -> str:
     return rewrite_node_json(html, lambda data: data["node"].update(changes))
 
 
+# Page sizes: small, so that the saved pages run to a few pages
+NODE_LISTING_AMOUNT = 30
+MAIL_LISTING_AMOUNT = 8
+
+
+def asked_offset(fields: dict[str, str]) -> int:
+    """Where the page a form asks for starts."""
+    raw = fields.get("get_children_offset", "")
+    return int(raw) if raw.isdigit() else 0
+
+
+def children_page(html: str, fields: dict[str, str]) -> str:
+    """A saved node page with one page of the children it has, by NODE_LISTING_AMOUNT.
+
+    As on the real server, a child whose parent is on another page is marked as an orphan, and
+    since showing the node is a visit, by a page after the first one the last visit is now.
+    """
+    offset = asked_offset(fields)
+
+    def cut(data: dict) -> None:
+        children = (data.get("children") or [])[offset : offset + NODE_LISTING_AMOUNT]
+        ids = {data["node"]["node_id"], *(child["node_id"] for child in children)}
+        data["children"] = [
+            child if child["node_parent"] in ids else {**child, "orphan": 1} for child in children
+        ] or None
+        data["listing_amount"] = NODE_LISTING_AMOUNT
+        data["offset"] = offset
+        if offset:
+            data["node"]["last_visit"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    print(f"MOCK: children from {offset}")
+    return rewrite_node_json(html, cut)
+
+
+def mail_page(html: str, fields: dict[str, str]) -> str:
+    """The saved mail page with one page of its mail, by MAIL_LISTING_AMOUNT: of all of it, or
+    (filter_by, mail_both) of that exchanged with the user whose login is in mail_to."""
+    match = MAIL_JSON.search(html)
+    if not match:
+        return html
+    mails = json.loads(match.group(2)) or []
+    login = fields.get("mail_to", "").lower()
+    if fields.get("template_event") == "filter_by" and fields.get("search_type") == "mail_both" and login:
+        mails = [m for m in mails if login in (m["mail_from_name"].lower(), m["mail_to_name"].lower())]
+    # Newest first, as the real server lists it; the saved mail is not all in that order
+    mails.sort(key=lambda mail: mail["mail_timestamp"], reverse=True)
+    offset = asked_offset(fields)
+    page = mails[offset : offset + MAIL_LISTING_AMOUNT]
+    print(f"MOCK MAIL: {login or 'all'} from {offset} -> {len(page)} of {len(mails)}")
+    scripts = json_script("kymono.mail", page or None) + json_script(
+        "kymono.mailPage", {"listing_amount": MAIL_LISTING_AMOUNT, "offset": offset}
+    )
+    return html[: match.start()] + scripts + html[match.end() :]
+
+
 def filtered(html: str, search_type: str, search: str) -> str:
     """A saved node page with only the children the site's own filter would keep.
 
@@ -170,7 +260,7 @@ def filtered(html: str, search_type: str, search: str) -> str:
 K_TEMPLATE = "9353808"
 # The site's K page: there the K template lists site-wide K, anywhere else the node's own
 K_NODE = "15"
-# Page size of a node's K: small, so that the saved list runs to a few pages
+# Page size of K: small, so that the saved list runs to a few pages
 K_LISTING_AMOUNT = 5
 # The saved K list: the page of the template the K page was served by before
 K_SAVED = HTML_DIR / "base" / "9301229.html"
@@ -203,9 +293,9 @@ def saved_node(node_id: str) -> dict | None:
 
 def k_page(node_id: str, fields: dict[str, str]) -> Response:
     """What the K template answers: a saved page of it if there is one, otherwise made from
-    the saved K list. On the K node that is all of the list. On another node it is a page of
-    the asked-for K (k_type), with stand-ins for my_K (every third item) and given_K (every
-    fourth, from the second, marked given), paged by K_LISTING_AMOUNT from get_children_offset.
+    the saved K list, a page of it by K_LISTING_AMOUNT from get_children_offset. On the K node
+    that is of the whole list. On another node it is of the asked-for K (k_type), with stand-ins
+    for my_K (every third item) and given_K (every fourth, from the second, marked given).
     """
     saved = HTML_DIR / "nodes" / node_id / f"{K_TEMPLATE}.html"
     if saved.exists():
@@ -214,7 +304,7 @@ def k_page(node_id: str, fields: dict[str, str]) -> Response:
     items = saved_k_items()
     if node_id == K_NODE:
         node = {"node_id": K_NODE, "node_name": "K", "node_parent": "0", "node_creator": "0"}
-        k_type, offset, listed = "", 0, items
+        k_type, listed = "", items
     else:
         node = saved_node(node_id)
         if node is None:
@@ -227,9 +317,9 @@ def k_page(node_id: str, fields: dict[str, str]) -> Response:
             "my_k": items[::3],
             "given_k": [{**item, "given_k": "yes"} for item in items[1::4]],
         }
-        raw_offset = fields.get("get_children_offset", "")
-        offset = int(raw_offset) if raw_offset.isdigit() else 0
-        listed = lists[k_type][offset : offset + K_LISTING_AMOUNT]
+        listed = lists[k_type]
+    offset = asked_offset(fields)
+    listed = listed[offset : offset + K_LISTING_AMOUNT]
 
     print(f"MOCK K: /id/{node_id} k_type={k_type or 'k'} offset={offset} -> {len(listed)} items")
     meta = {
@@ -296,6 +386,7 @@ def search_page(fields: dict[str, str]) -> Response:
     none and for less than 2 characters."""
     query = fields.get("search", "")
     order = fields.get("order_by", "")
+    offset = asked_offset(fields)
     results: list[dict] | None = None
     if len(re.sub(r"\s", "", query)) >= 2:
         words = query.lower().split()
@@ -308,9 +399,12 @@ def search_page(fields: dict[str, str]) -> Response:
             found.sort(key=lambda row: int(row.get("k") or 0), reverse=True)
         elif order == "node_created":
             found.sort(key=lambda row: row.get("node_created") or "", reverse=True)
-        results = found[:SEARCH_LISTING_AMOUNT] or None
-    print(f"MOCK SEARCH: {query!r} order_by={order} -> {len(results or [])} results")
-    body = json_script("kymono.search", {"listing_amount": SEARCH_LISTING_AMOUNT, "results": results})
+        results = found[offset : offset + SEARCH_LISTING_AMOUNT] or None
+    print(f"MOCK SEARCH: {query!r} order_by={order} from {offset} -> {len(results or [])} results")
+    body = json_script(
+        "kymono.search",
+        {"listing_amount": SEARCH_LISTING_AMOUNT, "offset": offset, "results": results},
+    )
     return HTMLResponse(content=f"<html><body>\n{body}</body></html>")
 
 
@@ -370,8 +464,8 @@ async def get_base_template(template_id: str, request: Request) -> Response:
         raise HTTPException(status_code=404, detail=f"Template {template_id} not found")
 
     html = file_path.read_text(encoding="utf-8")
-    if template_id == MAIL_TEMPLATE and MAIL_READ:
-        html = with_mail_read(html)
+    if template_id == MAIL_TEMPLATE:
+        html = mail_page(with_mail_read(html) if MAIL_READ else html, {})
     return HTMLResponse(content=html)
 
 
@@ -388,8 +482,13 @@ async def post_base_template(template_id: str, request: Request) -> Response:
     if not file_path.exists():
         raise HTTPException(status_code=404, detail=f"Template {template_id} not found")
 
+    html = file_path.read_text(encoding="utf-8")
+    if template_id == MAIL_TEMPLATE:
+        fields = form_fields(await request.body(), request.headers.get("content-type", ""))
+        return HTMLResponse(content=mail_page(with_mail_read(html) if MAIL_READ else html, fields))
+
     print(f"MOCK POST: /id/9301167/{template_id}")
-    return HTMLResponse(content=file_path.read_text(encoding="utf-8"))
+    return HTMLResponse(content=html)
 
 
 @app.get("/id/{node_id}/{template_id}")
@@ -409,14 +508,18 @@ async def get_node_template(node_id: str, template_id: str, request: Request) ->
             raise HTTPException(status_code=404, detail=f"Template {template_id} not found")
         MAIL_READ = True
         print("MOCK: /id/24 shown (mail marked read)")
-        return HTMLResponse(content=with_mail_read(mail_path.read_text(encoding="utf-8")))
+        html = with_mail_read(mail_path.read_text(encoding="utf-8"))
+        return HTMLResponse(content=mail_page(html, {}))
 
     file_path = HTML_DIR / "nodes" / node_id / f"{template_id}.html"
 
     if not file_path.exists():
         raise HTTPException(status_code=404, detail=f"Node {node_id} template {template_id} not found")
 
-    return HTMLResponse(content=with_configuration(node_id, file_path.read_text(encoding="utf-8")))
+    html = with_configuration(node_id, file_path.read_text(encoding="utf-8"))
+    if template_id == NODE_TEMPLATE:
+        html = children_page(html, {})
+    return HTMLResponse(content=html)
 
 
 @app.post("/id/{node_id}/{template_id}")
@@ -444,7 +547,15 @@ async def post_node_with_template(node_id: str, template_id: str, request: Reque
         search = fields.get("node_content", "")
         print(f"MOCK POST: /id/{node_id}/{template_id} (filter_by {search_type}: {search!r})")
         page = with_configuration(node_id, file_path.read_text(encoding="utf-8"))
-        return HTMLResponse(content=filtered(page, search_type, search))
+        return HTMLResponse(content=children_page(filtered(page, search_type, search), fields))
+
+    # Another page of a node's children
+    if template_id == NODE_TEMPLATE and "get_children_offset" in fields:
+        file_path = HTML_DIR / "nodes" / node_id / f"{template_id}.html"
+        if not file_path.exists():
+            raise HTTPException(status_code=404, detail=f"Node {node_id} template {template_id} not found")
+        page = with_configuration(node_id, file_path.read_text(encoding="utf-8"))
+        return HTMLResponse(content=children_page(page, fields))
 
     print(f"MOCK POST: /id/{node_id}/{template_id}")
     return JSONResponse({"status": "ok"})
@@ -503,6 +614,15 @@ async def check_new_mail(request: Request) -> Response:
     return PlainTextResponse(str(count))
 
 
+@app.get("/images/nodes/{first}/{second}/{name}")
+async def get_node_image(first: str, second: str, name: str) -> Response:
+    """A made-up picture for a mock user; any other is on the real site: the browser is sent there."""
+    user_id = name.removesuffix(".gif")
+    if not PROXY_MODE and user_id in mock_users():
+        return Response(content=user_image(user_id), media_type="image/svg+xml")
+    return RedirectResponse(f"{PROXY_HOST or SITE}/images/nodes/{first}/{second}/{name}")
+
+
 @app.get("/")
 async def root():
     """Health check endpoint."""
@@ -526,7 +646,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--host",
         type=str,
-        default="https://kyberia.sk",
+        default=SITE,
         help="Target host for proxy mode (default: https://kyberia.sk)",
     )
     parser.add_argument(

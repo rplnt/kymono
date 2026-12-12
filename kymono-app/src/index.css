@@ -1277,6 +1277,7 @@ a {
 .friend-icon {
   width: 23px;
   height: 23px;
+  border-radius: var(--radius-soft);
   flex-shrink: 0;
 }
 
@@ -1405,6 +1406,7 @@ a {
 .lr-avatar {
   width: 12px;
   height: 12px;
+  border-radius: 2px;
   flex-shrink: 0;
 }
 
@@ -2387,6 +2389,7 @@ a {
 .fs-avatar {
   width: 14px;
   height: 14px;
+  border-radius: 2px;
   flex-shrink: 0;
   cursor: pointer;
 }
@@ -2566,6 +2569,12 @@ a {
 
 .mail-more a:hover {
   color: var(--color-text-secondary);
+}
+
+.mail-since {
+  padding: 0 var(--space-4);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
 }
 
 /* Conversation list */
@@ -3322,7 +3331,7 @@ a {
   list-style: none;
 }
 
-/* A term: its words and order (a tap changes the order), how many it found, and a × */
+/* A term: its words, order and how many it found (a tap loads more, while there is more), and a × */
 .search-term {
   display: inline-flex;
   align-items: stretch;
@@ -3356,8 +3365,11 @@ a {
   align-items: baseline;
   gap: var(--space-2);
   min-width: 0;
-  padding-right: var(--space-1);
   cursor: pointer;
+}
+
+.search-term-main:disabled {
+  cursor: default;
 }
 
 .search-term-query {
@@ -3368,13 +3380,13 @@ a {
   color: var(--color-phosphor-bright);
 }
 
-.search-term-main:hover .search-term-query,
-.search-term-main:hover .search-term-order {
+.search-term-main:enabled:hover .search-term-query,
+.search-term-main:enabled:hover .search-term-order,
+.search-term-main:enabled:hover .search-term-count {
   color: var(--color-phosphor);
 }
 
 .search-term-count {
-  padding-left: var(--space-1);
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }

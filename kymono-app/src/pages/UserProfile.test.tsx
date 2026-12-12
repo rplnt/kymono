@@ -202,4 +202,24 @@ describe('User profile', () => {
     expect(screen.getByText('second post')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /display next/ })).not.toBeInTheDocument()
   })
+
+  it('loads a further page of the wall before the form', async () => {
+    const posts = [1, 2, 3].map((n) => ({ node_content: `post ${n}` }))
+    mockBackend({
+      nodes: {
+        '500': nodeResponse({ node_name: 'somebody', template_id: '7' }, posts, {
+          listing_amount: 2,
+        }),
+      },
+    })
+    renderApp('/id/500')
+    await screen.findByText('post 2')
+    expect(screen.queryByText('post 3')).not.toBeInTheDocument()
+
+    const button = screen.getByRole('button', { name: 'load next page' })
+    const form = screen.getByPlaceholderText('Content')
+    expect(button.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await userEvent.click(button)
+    expect(await screen.findByText('post 3')).toBeInTheDocument()
+  })
 })

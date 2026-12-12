@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { deferred, jsonScript, mockBackend } from '@/test/mockBackend'
 import type { MockResponse } from '@/test/mockBackend'
@@ -137,5 +137,48 @@ describe('K page', () => {
 
     expect(screen.getByText('weekly pick')).toBeInTheDocument()
     expect(screen.queryByText('daily pick')).not.toBeInTheDocument()
+  })
+
+  describe('by pages', () => {
+    const kPath = `/id/${config.kNodeId}/${config.templates.k}`
+    const titles = () =>
+      Array.from(document.querySelectorAll('.k-view .comment-title')).map((a) => a.textContent)
+
+    it('offers the next page once what is loaded is shown', async () => {
+      const backend = mockBackend({ k: rawKItems(8), listingAmount: 5 })
+      renderApp('/k')
+      await screen.findByText('k item 4')
+      expect(screen.queryByText('load next page')).not.toBeInTheDocument()
+      await userEvent.click(screen.getByText('display next (1 remaining)'))
+
+      await userEvent.click(screen.getByText('load next page'))
+      expect(await screen.findByText('k item 6')).toBeInTheDocument()
+      expect(backend.posts(kPath).map((r) => r.form)).toEqual([{ get_children_offset: '5' }])
+      expect(screen.getByText('display next (2 remaining)')).toBeInTheDocument()
+    })
+
+    it('loads pages as the reader reaches the end, when that is on', async () => {
+      setStoredConfig({ 'k.autoLoadOnScroll': true })
+      const backend = mockBackend({ k: rawKItems(7), listingAmount: 3 })
+      renderApp('/k')
+
+      // jsdom is always at the end of the page
+      expect(await screen.findByText('k item 7')).toBeInTheDocument()
+      expect(titles()).toHaveLength(7)
+      expect(backend.posts(kPath)).toHaveLength(2)
+    })
+
+    it('has none of it for what got K lately', async () => {
+      mockBackend({
+        k: rawKItems(4),
+        listingAmount: 2,
+        lastK: [rawLastKItem({ node_id: '701' }), rawLastKItem({ node_id: '702' })],
+      })
+      renderApp('/k')
+      await screen.findByText('load next page')
+      await userEvent.click(screen.getByText('1D'))
+      await waitFor(() => expect(titles()).toEqual(['fresh k item', 'fresh k item']))
+      expect(screen.queryByText('load next page')).not.toBeInTheDocument()
+    })
   })
 })

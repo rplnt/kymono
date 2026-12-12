@@ -7,6 +7,7 @@ import { fetchSearch } from '@/utils'
 import { splitMatches } from '@/utils/highlight'
 import { useTitle } from '@/utils/useTitle'
 import { useHistoryState } from '@/utils/useHistoryState'
+import { joinPages } from '@/utils/paging'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import {
   FIRST_ORDER,
@@ -15,14 +16,14 @@ import {
   RESULT_SORT_LABELS,
   SEARCH_ORDERS,
   TERM_ORDER_LABELS,
+  dropResults,
   filterResults,
   forgetSearch,
-  isCapped,
+  hasMore,
   loadRecentSearches,
   mixResults,
   needsFetch,
   newSearchId,
-  nextFreeOrder,
   parseResultFilter,
   queryWords,
   rememberSearch,
@@ -90,15 +91,15 @@ function Ticks({ result, terms }: { result: MixedResult; terms: SearchTerm[] }) 
 
 /**
  * The site's search. Each search is a term; with results shown, another search adds its
- * results to them, each result once. A term's order can be changed (only it is asked for
- * again) and a term taken away (its results go with it). The results are then filtered and
- * sorted here, without asking the server again.
+ * results to them, each result once. A tap on a term gets the next page of what it finds, as
+ * long as there is one, and a term can be taken away (its results go with it). The results are
+ * then filtered and sorted here, without asking the server again.
  */
 export function Search() {
   const { userId } = useUser()
   const { isFriend } = useFriends()
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
-  const [terms, setTerms] = useHistoryState<SearchTerm[]>('search.terms', [])
+  const [terms, setTerms] = useHistoryState<SearchTerm[]>('search.terms', [], dropResults)
   const [order, setOrder] = useHistoryState<SearchOrder>('search.order', FIRST_ORDER)
   const [filter, setFilter] = useHistoryState('search.filter', '')
   const [filterOpen, setFilterOpen] = useHistoryState('search.filterOpen', false)
@@ -112,6 +113,8 @@ export function Search() {
   const fieldRef = useRef<HTMLInputElement>(null)
   // The terms being asked for, by term and order, so that none is asked for twice at once
   const inFlight = useRef(new Set<string>())
+  // The terms whose next page is being asked for, or could not be had
+  const [paging, setPaging] = useState<Record<string, 'loading' | 'failed' | undefined>>({})
 
   useTitle(terms.length ? `Search: ${terms.map((t) => t.query).join(' + ')}` : 'Search')
 
@@ -130,7 +133,7 @@ export function Search() {
       fetchSearch(query, asked)
         .then((page) =>
           settle({
-            fetched: { order: asked, results: page.results, listingAmount: page.listingAmount },
+            fetched: { order: asked, results: page.items, nextOffset: page.nextOffset },
             failed: undefined,
           })
         )
@@ -178,14 +181,40 @@ export function Search() {
     changeTerms([...terms, term], terms.length === 0)
   }
 
-  // A failed term is asked for again; any other takes the next order its words do not have yet
-  const changeOrder = (term: SearchTerm) => {
+  const loadMore = async (term: SearchTerm) => {
+    const { id, query, order: asked, fetched } = term
+    if (!fetched || fetched.nextOffset === null || paging[id] === 'loading') return
+    const offset = fetched.nextOffset
+    const settlePaging = (state?: 'loading' | 'failed') =>
+      setPaging((prev) => ({ ...prev, [id]: state }))
+    settlePaging('loading')
+    try {
+      const page = await fetchSearch(query, asked, offset)
+      setTerms((prev) =>
+        prev.map((t) => {
+          // Asked for again from the start meanwhile: this page does not follow what is there
+          if (t.id !== id || t.fetched?.nextOffset !== offset || t.fetched.stale) return t
+          const results = joinPages(t.fetched.results, page.items)
+          // A page with nothing new in it comes from a server that does not page
+          const ended = results.length === t.fetched.results.length
+          const nextOffset = ended ? null : page.nextOffset
+          return { ...t, fetched: { ...t.fetched, results, nextOffset } }
+        })
+      )
+      settlePaging()
+    } catch (err) {
+      console.error('Failed to load more of a search:', err)
+      settlePaging('failed')
+    }
+  }
+
+  // A failed term is asked for again; one that found more gets the next page of it
+  const tapTerm = (term: SearchTerm) => {
     if (term.failed?.order === term.order) {
       setTerms(terms.map((t) => (t.id === term.id ? { ...t, failed: undefined } : t)))
-      return
+    } else {
+      loadMore(term)
     }
-    const next = nextFreeOrder(terms, term)
-    if (next) changeTerms(terms.map((t) => (t.id === term.id ? { ...t, order: next } : t)))
   }
 
   const remove = (term: SearchTerm) => {
@@ -225,9 +254,9 @@ export function Search() {
   const filterWords = useMemo(() => parseResultFilter(filter).words, [filter])
   const snippetWords = filterWords.length > 0 ? filterWords : searchWords
 
-  const loading = terms.some(needsFetch)
+  const loading = terms.some((t) => needsFetch(t) || paging[t.id] === 'loading')
   const failed = terms.filter((t) => t.failed?.order === t.order)
-  const capped = terms.filter((t) => t.fetched?.order === t.order && isCapped(t))
+  const unpaged = terms.filter((t) => hasMore(t) && paging[t.id] === 'failed')
   const filtering = filter.trim() !== ''
   const ready = typed.trim().length >= 2
   const showTicks = terms.length > 1
@@ -310,7 +339,8 @@ export function Search() {
           <ul className="search-term-list" aria-label="Searches">
             {terms.map((term) => {
               const isFailed = term.failed?.order === term.order
-              const isLoading = needsFetch(term)
+              const isLoading = needsFetch(term) || paging[term.id] === 'loading'
+              const more = hasMore(term)
               const count = term.fetched?.order === term.order ? term.fetched.results.length : null
               const orderLabel = TERM_ORDER_LABELS[term.order]
               return (
@@ -320,20 +350,23 @@ export function Search() {
                 >
                   <button
                     className="search-term-main"
-                    onClick={() => changeOrder(term)}
+                    onClick={() => tapTerm(term)}
+                    disabled={!isFailed && !more}
                     aria-label={
                       isFailed
                         ? `${termName(term.query, term.order)} failed: try again`
-                        : `${termName(term.query, term.order)}: another order`
+                        : more
+                          ? `${termName(term.query, term.order)}, ${count} loaded: load more`
+                          : undefined
                     }
-                    title={isFailed ? 'Try again' : `By ${ORDER_LABELS[term.order]}: another order`}
+                    title={isFailed ? 'Try again' : more ? 'Load more' : undefined}
                   >
                     <span className="search-term-query">{term.query}</span>
                     {orderLabel && <span className="search-term-order">{orderLabel}</span>}
+                    <span className="search-term-count">
+                      {isFailed ? '!' : count === null ? '…' : more ? `${count}+` : count}
+                    </span>
                   </button>
-                  <span className="search-term-count">
-                    {isFailed ? '!' : count === null ? '…' : isCapped(term) ? `${count}+` : count}
-                  </span>
                   <button
                     className="search-term-remove"
                     onClick={() => remove(term)}
@@ -354,6 +387,12 @@ export function Search() {
       {failed.map((term) => (
         <p key={term.id} className="error-message search-error">
           {termName(term.query, term.order)}: {term.failed?.message}
+        </p>
+      ))}
+
+      {unpaged.map((term) => (
+        <p key={term.id} className="error-message search-error">
+          {termName(term.query, term.order)}: could not load more, tap it to try again
         </p>
       ))}
 
@@ -449,8 +488,8 @@ export function Search() {
           </div>
 
           {/* Which search it was, the + on its count says */}
-          {capped.length > 0 && (
-            <p className="search-capped">+ found more: only the first page is shown.</p>
+          {terms.some(hasMore) && (
+            <p className="search-capped">+ found more: tap the search above to load it.</p>
           )}
 
           {visible.length === 0 ? (

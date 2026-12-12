@@ -2,11 +2,10 @@ import type { SearchResult } from '@/types'
 import {
   filterResults,
   forgetSearch,
-  isCapped,
+  hasMore,
   loadRecentSearches,
   mixResults,
   needsFetch,
-  nextFreeOrder,
   parseResultFilter,
   queryWords,
   rememberSearch,
@@ -34,12 +33,12 @@ const term = (
   query: string,
   ids: string[] = [],
   order: SearchTerm['order'] = 'default',
-  listingAmount = 10
+  nextOffset: number | null = null
 ): SearchTerm => ({
   id,
   query,
   order,
-  fetched: { order, results: ids.map((i) => result(i)), listingAmount },
+  fetched: { order, results: ids.map((i) => result(i)), nextOffset },
 })
 
 describe('mixing the results of several searches', () => {
@@ -74,26 +73,12 @@ describe('the terms', () => {
     )
   })
 
-  it('tell when the server gave a full page', () => {
-    expect(isCapped(term('a', 'x', ['1', '2'], 'default', 2))).toBe(true)
-    expect(isCapped(term('a', 'x', ['1'], 'default', 2))).toBe(false)
-    expect(isCapped({ id: 'a', query: 'x', order: 'k' })).toBe(false)
-  })
-
-  it('take the next order their words do not have in another term', () => {
-    const terms = [
-      term('a', 'linux', [], 'default'),
-      term('b', 'Linux', [], 'k'),
-      term('c', 'kava', [], 'k'),
-    ]
-    expect(nextFreeOrder(terms, terms[0])).toBe('node_views')
-    expect(nextFreeOrder(terms, terms[1])).toBe('node_views')
-    expect(nextFreeOrder(terms, terms[2])).toBe('node_views')
-
-    const all = ['default', 'k', 'node_views', 'node_created'].map((o, i) =>
-      term(String(i), 'linux', [], o as SearchTerm['order'])
-    )
-    expect(nextFreeOrder(all, all[0])).toBeNull()
+  it('tell whether the server may have more, for the order they are in', () => {
+    const t = term('a', 'x', ['1', '2'], 'default', 2)
+    expect(hasMore(t)).toBe(true)
+    expect(hasMore({ ...t, order: 'k' })).toBe(false)
+    expect(hasMore(term('a', 'x', ['1']))).toBe(false)
+    expect(hasMore({ id: 'a', query: 'x', order: 'k' })).toBe(false)
   })
 
   it('give the words to point out, without single letters or repeats', () => {

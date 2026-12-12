@@ -72,14 +72,14 @@ describe('K of a node', () => {
 
     expect(titles()).toEqual(['k item 1', 'k item 2'])
 
-    await userEvent.click(screen.getByRole('button', { name: 'display next' }))
+    await userEvent.click(screen.getByRole('button', { name: 'load next page' }))
     await screen.findByText('k item 4')
     expect(titles()).toEqual(['k item 1', 'k item 2', 'k item 3', 'k item 4'])
 
-    await userEvent.click(screen.getByRole('button', { name: 'display next' }))
+    await userEvent.click(screen.getByRole('button', { name: 'load next page' }))
     await screen.findByText('k item 5')
     // A short page is the last one
-    expect(screen.queryByRole('button', { name: 'display next' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'load next page' })).not.toBeInTheDocument()
 
     expect(backend.posts(kPath).map((r) => r.form.get_children_offset)).toEqual([
       undefined,
@@ -93,7 +93,7 @@ describe('K of a node', () => {
 
     await userEvent.click(tab('my K'))
     await screen.findByText('k item 2')
-    await userEvent.click(screen.getByRole('button', { name: 'display next' }))
+    await userEvent.click(screen.getByRole('button', { name: 'load next page' }))
     await screen.findByText('k item 3')
 
     expect(backend.posts(kPath).at(-1)?.form).toEqual({ k_type: 'my_k', get_children_offset: '2' })
@@ -113,10 +113,10 @@ describe('K of a node', () => {
         }),
     }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'display next' }))
+    await userEvent.click(screen.getByRole('button', { name: 'load next page' }))
 
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'display next' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'load next page' })).not.toBeInTheDocument()
     )
     expect(backend.posts(kPath)).toHaveLength(2)
     expect(titles()).toEqual(['k item 1', 'k item 2'])
@@ -136,7 +136,7 @@ describe('K of a node', () => {
     await openK()
 
     expect(screen.getByText('No karma items')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'display next' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'load next page' })).not.toBeInTheDocument()
   })
 
   it('says so when the node cannot be read', async () => {
