@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useParams } from 'react-router-dom'
-import type { NodeData, NodeComment } from '@/types'
+import type { NodeData, NodeComment, Page } from '@/types'
 import { useCurrentNode, useConfigValue, useUser } from '@/contexts'
 import {
   fetchNodeData,
+  fetchMoreChildren,
   fetchFilteredChildren,
   scrollToElement,
   recordVisit,
@@ -15,6 +16,8 @@ import { useTitle } from '@/utils/useTitle'
 import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
 import { layoutThread } from '@/utils/thread'
 import { useHistoryState } from '@/utils/useHistoryState'
+import { dropLaterPages, usePagedList } from '@/utils/paging'
+import type { LaterPages } from '@/utils/paging'
 import {
   indexForNarrowing,
   narrowMatches,
@@ -31,6 +34,7 @@ import { Comment } from '@/components/Comment'
 import { FilterResults } from '@/components/FilterResults'
 import type { FilterOutcome } from '@/components/FilterResults'
 import { getCommentIndent } from '@/components/commentIndent'
+import { LoadNextPage } from '@/components/LoadNextPage'
 import { NodeFilterModal } from '@/components/NodeFilterModal'
 import { NodeHeader } from '@/components/NodeHeader'
 import { ReplyForm } from '@/components/ReplyForm'
@@ -44,15 +48,32 @@ const NO_COMMENTS: NodeComment[] = []
 // Templates whose children are listed by name instead of shown as a thread
 const isListTemplate = (templateId: string) => templateId === '2' || templateId === '14'
 
+/** The first page of a node's children, as it was when the node was opened or last reloaded */
+interface FirstChildren extends Page<NodeComment> {
+  lastVisit?: Date
+}
+
+/** The first page of what a filter found, or why it found nothing */
+interface FilterAnswer {
+  filterId: string
+  page?: Page<NodeComment>
+  error?: string
+}
+
 export function Node() {
   const { nodeId } = useParams<{ nodeId: string }>()
   const { setCurrentNode, anticsrf, setAnticsrf } = useCurrentNode()
   const [node, setNode] = useState<NodeData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [comments, setComments] = useState<NodeComment[]>([])
+  const [firstChildren, setFirstChildren] = useState<FirstChildren | null>(null)
   // What was revealed and collapsed belongs to the history entry: coming back to the
   // node finds the page as long as it was, so the scroll position still fits.
+  const [laterChildren, setLaterChildren] = useHistoryState<LaterPages<NodeComment> | null>(
+    'node.later',
+    null,
+    dropLaterPages
+  )
   const [topicCollapsed, setTopicCollapsed] = useHistoryState<boolean | null>('node.topic', null)
   const [collapsedComments, setCollapsedComments] = useHistoryState(
     'node.collapsed',
@@ -72,8 +93,11 @@ export function Node() {
   const [filterOpenFor, setFilterOpenFor] = useState<string | null>(null)
   // Counts the times the matches were asked for again (a retry, a reply, the same filter resent)
   const [filterRun, setFilterRun] = useState(0)
-  const [filterAnswer, setFilterAnswer] = useState<(FilterOutcome & { filterId: string }) | null>(
-    null
+  const [filterAnswer, setFilterAnswer] = useState<FilterAnswer | null>(null)
+  const [laterMatches, setLaterMatches] = useHistoryState<LaterPages<NodeComment> | null>(
+    'node.laterMatches',
+    null,
+    dropLaterPages
   )
   // What was typed to narrow the matches down, without asking the server again
   const [narrow, setNarrow] = useHistoryState('node.narrow', '')
@@ -119,7 +143,7 @@ export function Node() {
 
       if (!refresh) {
         setNode(null)
-        setComments([])
+        setFirstChildren(null)
         setLoading(true)
       }
       setError(null)
@@ -127,7 +151,11 @@ export function Node() {
         const response = await fetchNodeData(nodeId)
         if (loadId !== loadIdRef.current) return
         setNode(response.node)
-        setComments(response.children)
+        // Reloading the node is a visit too: what was new on opening it still is on further pages
+        setFirstChildren((prev) => ({
+          ...response.children,
+          lastVisit: refresh && prev ? prev.lastVisit : response.lastVisit,
+        }))
         setCurrentNode(response.node)
         setAnticsrf(response.anticsrf)
         recordVisit(nodeId, response.node.name)
@@ -147,6 +175,16 @@ export function Node() {
     loadData()
   }, [loadData])
 
+  const childPages = usePagedList({
+    listKey: nodeId ?? '',
+    first: firstChildren,
+    later: laterChildren,
+    setLater: setLaterChildren,
+    fetchPage: (offset, listed) =>
+      fetchMoreChildren(nodeId ?? '', offset, listed, firstChildren?.lastVisit),
+  })
+  const comments = childPages.items
+
   // The filter is looked up once the node it belongs to is the one on screen
   const filter = useMemo(() => toFilterQuery(filterInput), [filterInput])
   const loadedId = node?.id === nodeId ? node?.id : undefined
@@ -156,8 +194,8 @@ export function Node() {
     if (!filter || !loadedId || !filterId) return
     let stale = false
     fetchFilteredChildren(loadedId, filter, anticsrf).then(
-      (matches) => {
-        if (!stale) setFilterAnswer({ filterId, matches })
+      (page) => {
+        if (!stale) setFilterAnswer({ filterId, page })
       },
       (err) => {
         if (stale) return
@@ -174,7 +212,22 @@ export function Node() {
   }, [filter, loadedId, filterId, anticsrf, filterRun])
 
   // An answer to another filter is not this one's: until its own arrives, it is loading
-  const filterOutcome = filterAnswer?.filterId === filterId ? filterAnswer : null
+  const answer = filterId !== null && filterAnswer?.filterId === filterId ? filterAnswer : null
+  const matchPages = usePagedList({
+    listKey: filterId ?? '',
+    first: answer?.page ?? null,
+    later: laterMatches,
+    setLater: setLaterMatches,
+    fetchPage: (offset) =>
+      filter && loadedId
+        ? fetchFilteredChildren(loadedId, filter, anticsrf, offset)
+        : Promise.reject(new Error('No filter to load more of')),
+  })
+  const matches = matchPages.items
+  const filterOutcome = useMemo<FilterOutcome | null>(
+    () => answer && (answer.page ? { matches } : { error: answer.error }),
+    [answer, matches]
+  )
 
   // A user's node is their profile, and its direct children are their wall
   const isUser = node?.isUser ?? false
@@ -185,8 +238,8 @@ export function Node() {
   const contentCollapsed =
     topicCollapsed ?? (!isUser && (templateId === '21' || (hideTopic && templateId !== '4')))
 
-  // A wall shows only the posts themselves, not the replies to them, and all of them at
-  // once: the form comes after the last one, so there is no end of the page to load from.
+  // A wall shows only the posts themselves, not the replies to them, and all that are loaded
+  // at once: the form comes after the last one, so there is no end of the page to load from.
   const wallPosts = useMemo(
     () => (node?.isUser ? comments.filter((c) => c.parentId === node.id) : NO_COMMENTS),
     [comments, node]
@@ -220,8 +273,7 @@ export function Node() {
     [setVisibleBatches]
   )
 
-  // The matches of a filter come all at once, however many: they are revealed like a thread
-  const matches = filterOutcome?.matches ?? NO_COMMENTS
+  // The matches of a filter come a page at a time, as the thread does, and are revealed like it
   const ordered = useMemo(() => sortMatches(matches, matchOrder), [matches, matchOrder])
   const narrowIndex = useMemo(() => indexForNarrowing(ordered), [ordered])
   const narrowed = useMemo(() => narrowMatches(narrowIndex, narrow), [narrowIndex, narrow])
@@ -230,6 +282,19 @@ export function Node() {
     ? Math.min(matchBatches * MATCHES_PER_BATCH, matchCount)
     : matchCount
   const showMoreMatches = useCallback(() => setMatchBatches((prev) => prev + 1), [setMatchBatches])
+
+  // A page is asked for by its button only, never by scrolling: each counts as a visit. The
+  // first of what it brings is shown right away, as the end of what is revealed was reached.
+  const { load: loadChildPage } = childPages
+  const loadNextComments = useCallback(() => {
+    showNextBatch()
+    loadChildPage()
+  }, [showNextBatch, loadChildPage])
+  const { load: loadMatchPage } = matchPages
+  const loadNextMatches = useCallback(() => {
+    showMoreMatches()
+    loadMatchPage()
+  }, [showMoreMatches, loadMatchPage])
 
   const moreToReveal = filter ? matchesShown < matchCount : thread.remainingBatches > 0
   useProgressiveReveal({
@@ -261,6 +326,7 @@ export function Node() {
 
   const applyFilter = (input: string) => {
     setFilterInput(input)
+    matchPages.clear()
     setNarrow('')
     setMatchOrder('thread')
     setMatchBatches(1)
@@ -272,6 +338,7 @@ export function Node() {
 
   const clearFilter = () => {
     setFilterInput('')
+    matchPages.clear()
     setNarrow('')
     setMatchOrder('thread')
   }
@@ -328,6 +395,14 @@ export function Node() {
   // Only a thread is filtered: a list has its own filter by name, a wall is short
   const canFilter = !isUser && !isList
   const openFilter = () => setFilterOpenFor(node.id)
+  const nextChildren = (
+    <LoadNextPage
+      nextOffset={childPages.nextOffset}
+      loading={childPages.loading}
+      failed={childPages.failed}
+      onLoad={loadNextComments}
+    />
+  )
   const readOnly = <p className="node-readonly">prava nie sa</p>
 
   return (
@@ -358,6 +433,7 @@ export function Node() {
             {otherPosts.map((post) => (
               <WallPost key={post.id} post={post} />
             ))}
+            {nextChildren}
           </div>
           {node.canWrite ? (
             <ReplyForm
@@ -402,6 +478,15 @@ export function Node() {
                 shown={matchesShown}
                 batchSize={MATCHES_PER_BATCH}
                 onShowMore={showMoreMatches}
+                hasMore={matchPages.nextOffset !== null}
+                nextPage={
+                  <LoadNextPage
+                    nextOffset={matchPages.nextOffset}
+                    loading={matchPages.loading}
+                    failed={matchPages.failed}
+                    onLoad={loadNextMatches}
+                  />
+                }
                 collapsed={collapsedComments}
                 onToggleCollapse={toggleCommentCollapsed}
                 onEdit={openFilter}
@@ -435,6 +520,7 @@ export function Node() {
                 display next {thread.nextBatchSize} ({thread.remainingBatches} remaining)
               </button>
             )}
+            {!filter && thread.remainingBatches === 0 && nextChildren}
           </div>
         </>
       )}

@@ -1,4 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom'
+import { useConfig } from '@/contexts'
+import { useOrderedModules } from '@/pages/useOrderedModules'
 import { isNodePath } from '@/utils/nodePath'
 
 interface MenuProps {
@@ -12,6 +14,33 @@ interface MenuProps {
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `btn btn-menu${isActive ? ' active' : ''}`
 
+interface MenuLinkProps {
+  to: string
+  /** The full name, for the tooltip and screen readers */
+  title: string
+  letter: string
+  /** The small text under the letter */
+  word: string
+  end?: boolean
+  onClick: (e: React.MouseEvent) => void
+}
+
+function MenuLink({ to, title, letter, word, end, onClick }: MenuLinkProps) {
+  return (
+    <NavLink
+      end={end}
+      to={to}
+      className={navLinkClass}
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+    >
+      <span className="menu-letter">{letter}</span>
+      <span className="menu-word">{word}</span>
+    </NavLink>
+  )
+}
+
 export function Menu({
   onToggleSidePanel,
   onOpenSidePanel,
@@ -20,6 +49,8 @@ export function Menu({
   repliesCount,
 }: MenuProps) {
   const location = useLocation()
+  const { getValue } = useConfig()
+  const modules = useOrderedModules().filter((mod) => getValue<boolean>(mod.menuPath, false))
   // On a node page the side panel shows the node, not the replies. The badge then
   // sits on Home, and Home opens the side panel so the replies are one click away.
   const repliesViaHome = repliesCount > 0 && isNodePath(location.pathname)
@@ -52,35 +83,40 @@ export function Menu({
         {!repliesViaHome && repliesBadge}
       </div>
       <div className="menu-item">
-        <NavLink
+        <MenuLink
           to="/home"
-          className={navLinkClass}
           title="Home"
+          letter="H"
+          word="home"
           onClick={repliesViaHome ? openRepliesViaHome : handleClick('/home')}
-        >
-          H
-        </NavLink>
+        />
         {repliesViaHome && repliesBadge}
       </div>
       <div className="menu-item">
-        <NavLink
+        <MenuLink
           to="/bookmarks"
-          className={navLinkClass}
           title="Bookmarks"
+          letter="B"
+          word="book"
           onClick={handleClick('/bookmarks')}
-        >
-          B
-        </NavLink>
+        />
       </div>
       <div className="menu-item">
-        <NavLink end to="/k" className={navLinkClass} title="K" onClick={handleClick('/k')}>
-          K
-        </NavLink>
+        <MenuLink end to="/k" title="K" letter="K" word="kacka" onClick={handleClick('/k')} />
       </div>
+      {modules.map(({ id, label, letter, word, route }) => (
+        <div key={id} className="menu-item">
+          <MenuLink
+            to={`/module/${route}`}
+            title={label}
+            letter={letter}
+            word={word}
+            onClick={handleClick(`/module/${route}`)}
+          />
+        </div>
+      ))}
       <div className="menu-item menu-item-mail">
-        <NavLink to="/mail" className={navLinkClass} title="Mail" onClick={handleClick('/mail')}>
-          M
-        </NavLink>
+        <MenuLink to="/mail" title="Mail" letter="M" word="mail" onClick={handleClick('/mail')} />
         {mailCount > 0 && <span className="menu-badge">{mailCount}</span>}
       </div>
       <NavLink

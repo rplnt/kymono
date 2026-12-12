@@ -269,4 +269,157 @@ describe('Node page', () => {
     expect(screen.getByRole('heading', { name: 'Second node' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'First node' })).not.toBeInTheDocument()
   })
+
+  describe('by pages', () => {
+    const NODE_PATH = '/id/500/9300812'
+    const shown = () =>
+      Array.from(document.querySelectorAll('.node-comments .comment')).map((el) => el.id.slice(8))
+    const nextPage = () => screen.getByRole('button', { name: 'load next page' })
+
+    // The second page starts in the middle of the first thread
+    const paged = () =>
+      nodeResponse(
+        { node_id: '500', node_name: 'Long forum' },
+        [
+          { node_id: '501' },
+          { node_id: '502', node_parent: '501', depth: 16 },
+          { node_id: '503', node_parent: '501', depth: 16, node_created: '2026-03-06 10:00:00' },
+          { node_id: '504' },
+          { node_id: '505' },
+        ],
+        { listing_amount: 2 }
+      )
+
+    it('loads the next page under the first, joining a thread cut between them', async () => {
+      const backend = mockBackend({ nodes: { '500': paged() } })
+      renderApp('/id/500')
+      await screen.findByRole('heading', { name: 'Long forum' })
+      expect(shown()).toEqual(['501', '502'])
+
+      await userEvent.click(nextPage())
+      await waitFor(() => expect(shown()).toEqual(['501', '502', '503', '504']))
+      const joined = document.getElementById('comment-503')!
+      expect(joined).not.toHaveClass('comment-orphan')
+      expect(joined.style.marginLeft).toBe(document.getElementById('comment-502')!.style.marginLeft)
+      // New since the visit before, though the first page was a visit already
+      expect(within(joined).getByText('NEW')).toBeInTheDocument()
+      expect(screen.getAllByText('NEW')).toHaveLength(1)
+
+      await userEvent.click(nextPage())
+      await waitFor(() => expect(shown()).toHaveLength(5))
+      expect(screen.queryByRole('button', { name: 'load next page' })).not.toBeInTheDocument()
+      expect(backend.posts(NODE_PATH).map((r) => r.form)).toEqual([
+        { get_children_offset: '2' },
+        { get_children_offset: '4' },
+      ])
+    })
+
+    it('reveals what is loaded first, and asks for a page by its button only', async () => {
+      // jsdom is always at the end of the page: all that scrolling may reveal is revealed
+      setStoredConfig({
+        'node.progressiveComments': true,
+        'node.autoLoadCommentsOnScroll': true,
+      })
+      const node = paged()
+      node.listing_amount = 4
+      const backend = mockBackend({ nodes: { '500': node } })
+      renderApp('/id/500')
+      await waitFor(() => expect(shown()).toEqual(['501', '502', '503', '504']))
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 50))
+      })
+      expect(backend.posts(NODE_PATH)).toHaveLength(0)
+
+      await userEvent.click(nextPage())
+      await waitFor(() => expect(shown()).toHaveLength(5))
+    })
+
+    it('shows something of a page right away where comments are shown by batches', async () => {
+      setStoredConfig({
+        'node.progressiveComments': true,
+        'node.autoLoadCommentsOnScroll': false,
+      })
+      const node = paged()
+      node.listing_amount = 3
+      mockBackend({ nodes: { '500': node } })
+      renderApp('/id/500')
+      await waitFor(() => expect(shown()).toEqual(['501', '502', '503']))
+
+      await userEvent.click(nextPage())
+      await waitFor(() => expect(shown()).toEqual(['501', '502', '503', '504']))
+      expect(screen.getByRole('button', { name: /display next 1/ })).toBeInTheDocument()
+    })
+
+    it('keeps the later pages after a reply, with what the reply pushed off the first', async () => {
+      const backend = mockBackend({ nodes: { '500': paged() } })
+      renderApp('/id/500')
+      await screen.findByRole('heading', { name: 'Long forum' })
+      await userEvent.click(nextPage())
+      await waitFor(() => expect(shown()).toHaveLength(4))
+
+      backend.data.nodes['500'].children.unshift(rawChild({ node_id: '510' }))
+      await userEvent.type(screen.getByPlaceholderText('Content'), 'mine')
+      await userEvent.click(screen.getByText('Add'))
+
+      await waitFor(() => expect(shown()).toEqual(['510', '501', '502', '503', '504']))
+      await userEvent.click(nextPage())
+      await waitFor(() => expect(shown()).toEqual(['510', '501', '502', '503', '504', '505']))
+    })
+
+    it('finds the pages again on the way back, asking for the first alone', async () => {
+      const backend = mockBackend({
+        nodes: { '500': paged(), '600': nodeResponse({ node_id: '600', node_name: 'Elsewhere' }) },
+      })
+      renderApp('/id/500')
+      await screen.findByRole('heading', { name: 'Long forum' })
+      await userEvent.click(nextPage())
+      await waitFor(() => expect(shown()).toHaveLength(4))
+
+      navigateTo('/id/600')
+      await screen.findByRole('heading', { name: 'Elsewhere' })
+      expect(shown()).toEqual([])
+      act(() => window.history.back())
+
+      await waitFor(() => expect(shown()).toEqual(['501', '502', '503', '504']))
+      expect(backend.posts(NODE_PATH)).toHaveLength(1)
+    })
+
+    it('keeps what is there when a page fails, and tries again when asked', async () => {
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      const backend = mockBackend({ nodes: { '500': paged() } })
+      let fail = true
+      backend.on(NODE_PATH, (req) => (req.method === 'POST' && fail ? { status: 500 } : undefined))
+      renderApp('/id/500')
+      await screen.findByRole('heading', { name: 'Long forum' })
+
+      await userEvent.click(nextPage())
+      const retry = await screen.findByRole('button', { name: 'Retry' })
+      expect(shown()).toEqual(['501', '502'])
+      fail = false
+      await userEvent.click(retry)
+      await waitFor(() => expect(shown()).toHaveLength(4))
+      error.mockRestore()
+    })
+
+    it('lists children in the order of the server, a page under another', async () => {
+      const names = ['Zoo', 'Attic', 'Books', 'Aardvark']
+      mockBackend({
+        nodes: {
+          '500': nodeResponse(
+            { node_name: 'A shelf', template_id: '2' },
+            names.map((node_name) => ({ node_name })),
+            { listing_amount: 3 }
+          ),
+        },
+      })
+      renderApp('/id/500')
+      await screen.findByText('Zoo')
+      const listed = () =>
+        Array.from(document.querySelectorAll('.node-child-name')).map((a) => a.textContent)
+      expect(listed()).toEqual(names.slice(0, 3))
+
+      await userEvent.click(nextPage())
+      await waitFor(() => expect(listed()).toEqual(names))
+    })
+  })
 })

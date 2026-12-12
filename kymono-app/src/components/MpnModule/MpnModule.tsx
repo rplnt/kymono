@@ -4,16 +4,18 @@ import { useConfigValue } from '@/contexts'
 import { config, CONFIG_PATHS } from '@/config'
 import { fetchMpnData, truncate, getVisitedSet } from '@/utils'
 import { HomeModule, useModuleData } from '@/components/HomeModule'
+import type { ModuleProps } from '@/components/HomeModule'
 import { NodeLink } from '@/components/NodeLink'
 
-// Max number of single-user nodes to display
+// Max number of single-user nodes to display on Home
 const MAX_SINGLE_COUNT_NODES = 10
 const NO_NODES: MpnNode[] = []
 
 const getFontSize = (count: number): string => `${0.5 + (Math.min(count, 6) - 1) * 0.6}em`
 
-export function MpnModule({ forceRefresh }: { forceRefresh?: boolean }) {
-  const [enabled] = useConfigValue<boolean>(CONFIG_PATHS.MPN_ENABLED)
+export function MpnModule({ forceRefresh, standalone = false }: ModuleProps) {
+  const [onHome] = useConfigValue<boolean>(CONFIG_PATHS.MPN_ENABLED)
+  const enabled = onHome || standalone
   const {
     data: nodes,
     loading,
@@ -40,12 +42,14 @@ export function MpnModule({ forceRefresh }: { forceRefresh?: boolean }) {
       )
     })
 
+    if (standalone) return filtered
+
     // Nodes stay in server order. Everything up to the last node with more than one
     // user is shown; of the single-user nodes after it, only the first few.
     let lastShared = filtered.length - 1
     while (lastShared >= 0 && filtered[lastShared].count <= 1) lastShared--
     return filtered.filter((_, i) => i <= lastShared + MAX_SINGLE_COUNT_NODES)
-  }, [nodes])
+  }, [nodes, standalone])
 
   const visited = getVisitedSet()
 

@@ -5,6 +5,7 @@ import type { BackendData } from '@/test/mockBackend'
 import { config } from '@/config'
 import { nodeResponse, rawSearchResult } from '@/test/fixtures'
 import { renderApp } from '@/test/render'
+import { writeHistoryState } from '@/utils/historyStateStore'
 
 const searchPath = `/id/${config.searchNodeId}/${config.templates.search}`
 
@@ -50,7 +51,8 @@ const titles = () =>
 const terms = () =>
   Array.from(document.querySelectorAll('.search-term')).map(
     (li) =>
-      (li.querySelector('.search-term-main')!.textContent ?? '') +
+      (li.querySelector('.search-term-query')!.textContent ?? '') +
+      (li.querySelector('.search-term-order')?.textContent ?? '') +
       ' ' +
       li.querySelector('.search-term-count')!.textContent
   )
@@ -182,28 +184,6 @@ describe('search page', () => {
     expect(backend.posts(searchPath)).toHaveLength(2)
   })
 
-  it("changes a term's order by a tap, to one its words do not have yet, asking for it alone", async () => {
-    const backend = openSearch()
-    await userEvent.click(orderTab('default'))
-    await search('linux')
-    await search('kava')
-    // Default is not named
-    expect(terms()).toEqual(['linux 3', 'kava 2'])
-
-    await userEvent.click(orderTab('K'))
-    await search('linux')
-    expect(terms()).toEqual(['linux 3', 'kava 2', 'linuxK 3'])
-
-    // From default, K is taken by the other linux: views is next
-    await userEvent.click(screen.getByRole('button', { name: '“linux”: another order' }))
-    await waitFor(() => expect(terms()).toEqual(['linuxviews 3', 'kava 2', 'linuxK 3']))
-    expect(backend.posts(searchPath).slice(-1)[0].form).toMatchObject({
-      search: 'linux',
-      order_by: 'node_views',
-    })
-    expect(backend.posts(searchPath)).toHaveLength(4)
-  })
-
   it('takes a term away with its results, without asking again; the last one ends the search', async () => {
     const backend = openSearch()
     await search('linux')
@@ -255,12 +235,75 @@ describe('search page', () => {
     ])
   })
 
-  it('says so when a search gave a full page, as it may have found more', async () => {
-    openSearch({ listingAmount: 2 })
+  const loadMore = () => screen.getByRole('button', { name: /load more/ })
+
+  it('says when a search found more, and loads it on a tap of its term', async () => {
+    const backend = openSearch({ listingAmount: 2 })
     await search('linux')
 
     expect(terms()).toEqual(['linuxviews 2+'])
-    expect(screen.getByText('+ found more: only the first page is shown.')).toBeInTheDocument()
+    expect(titles()).toHaveLength(2)
+    expect(screen.getByText('+ found more: tap the search above to load it.')).toBeInTheDocument()
+
+    await userEvent.click(loadMore())
+    await waitFor(() => expect(terms()).toEqual(['linuxviews 3']))
+    expect(titles()).toEqual([
+      'Linux na starom notebooku',
+      'Kava, ktora chuti ako Linux',
+      'Moj prvy kernel panic',
+    ])
+    // The page was short: there is nothing more, and nothing to tap
+    expect(screen.queryByText(/found more/)).not.toBeInTheDocument()
+    expect(document.querySelector('.search-term-main')).toBeDisabled()
+    expect(backend.posts(searchPath).map((r) => r.form.get_children_offset)).toEqual([
+      undefined,
+      '2',
+    ])
+  })
+
+  it('loads more of one term alone', async () => {
+    const backend = openSearch({ listingAmount: 1 })
+    await search('linux')
+    await search('kava')
+    expect(terms()).toEqual(['linuxviews 1+', 'kavaviews 1+'])
+
+    await userEvent.click(screen.getByRole('button', { name: /“kava” views.*load more/ }))
+    await waitFor(() => expect(terms()).toEqual(['linuxviews 1+', 'kavaviews 2+']))
+    expect(backend.posts(searchPath).at(-1)?.form).toMatchObject({
+      search: 'kava',
+      get_children_offset: '1',
+    })
+  })
+
+  it('keeps what it found when more cannot be loaded, and tries again on a tap', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const backend = openSearch({ listingAmount: 2 })
+    await search('linux')
+    let fail = true
+    backend.on(searchPath, () => (fail ? { status: 500 } : undefined))
+
+    await userEvent.click(loadMore())
+    expect(await screen.findByText(/could not load more/)).toBeInTheDocument()
+    expect(titles()).toHaveLength(2)
+
+    fail = false
+    await userEvent.click(loadMore())
+    await waitFor(() => expect(terms()).toEqual(['linuxviews 3']))
+    expect(screen.queryByText(/could not load more/)).not.toBeInTheDocument()
+    error.mockRestore()
+  })
+
+  it('stops when a page brings nothing new', async () => {
+    const backend = openSearch({ listingAmount: 2 })
+    await search('linux')
+    // A server that does not page: every page is the first one
+    backend.on(searchPath, (req) => {
+      delete req.form.get_children_offset
+      return undefined
+    })
+
+    await userEvent.click(loadMore())
+    await waitFor(() => expect(terms()).toEqual(['linuxviews 2']))
   })
 
   it('offers the recent searches when nothing is found, and before searching', async () => {
@@ -311,21 +354,22 @@ describe('search page', () => {
     error.mockRestore()
   })
 
-  it('keeps the results shown while a term is asked for in another order', async () => {
-    const backend = openSearch()
-    await userEvent.click(orderTab('default'))
+  it('keeps the results shown while more are loaded, and asks once', async () => {
+    const backend = openSearch({ listingAmount: 2 })
     await search('linux')
     const answer = deferred<undefined>()
     backend.on(searchPath, () => answer.promise)
 
-    await userEvent.click(screen.getByRole('button', { name: '“linux”: another order' }))
-    expect(titles()).toHaveLength(3)
+    await userEvent.click(loadMore())
+    expect(titles()).toHaveLength(2)
     expect(screen.getByText(/searching…/)).toBeInTheDocument()
     expect(document.querySelector('.search-term.loading')).not.toBeNull()
+    await userEvent.click(loadMore())
+    expect(backend.posts(searchPath)).toHaveLength(2)
 
     await act(async () => answer.resolve(undefined))
     await waitFor(() => expect(document.querySelector('.search-term.loading')).toBeNull())
-    expect(terms()).toEqual(['linuxK 3'])
+    expect(terms()).toEqual(['linuxviews 3'])
   })
 
   it('finds the results as they were, back from one of them, without searching again', async () => {
@@ -343,5 +387,23 @@ describe('search page', () => {
     await waitFor(() => expect(titles()).toHaveLength(3))
     expect(terms()).toEqual(['linuxviews 3'])
     expect(backend.posts(searchPath)).toHaveLength(1)
+  })
+
+  it('keeps the terms but not the results once many other lists were used, and asks again', async () => {
+    const backend = openSearch({
+      listingAmount: 2,
+      nodes: { '801': nodeResponse({ node_id: '801', node_name: 'Linux na starom notebooku' }) },
+    })
+    await search('linux')
+    await userEvent.click(loadMore())
+    await waitFor(() => expect(titles()).toHaveLength(3))
+    await userEvent.click(screen.getByRole('link', { name: 'Linux na starom notebooku' }))
+    await screen.findByRole('heading', { name: 'Linux na starom notebooku' })
+    for (let i = 0; i < 10; i++) writeHistoryState(`other ${i}`, 'list', ['big'], () => [])
+
+    act(() => window.history.back())
+    await waitFor(() => expect(terms()).toEqual(['linuxviews 2+']))
+    expect(titles()).toHaveLength(2)
+    expect(backend.posts(searchPath)).toHaveLength(3)
   })
 })

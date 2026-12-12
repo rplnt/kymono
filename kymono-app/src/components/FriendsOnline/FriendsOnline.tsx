@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { Person } from '@/types'
 import { truncate } from '@/utils'
+import { NodeImage } from '@/components/NodeImage'
 import { NodeLink } from '@/components/NodeLink'
 
 interface FriendsOnlineProps {
@@ -38,13 +39,10 @@ export function FriendsOnline({ people, onNavigate }: FriendsOnlineProps) {
       <div className="friends-online-list">
         {friends.map((friend) => (
           <div key={friend.userId} className="friend-entry">
-            <img
+            <NodeImage
               src={friend.creatorImageUrl || ''}
               alt={friend.login}
               className="friend-icon avatar-img"
-              onError={(e) => {
-                ;(e.target as HTMLImageElement).style.display = 'none'
-              }}
             />
             <div className="friend-info">
               <div className="friend-line-1">

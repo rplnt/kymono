@@ -25,15 +25,20 @@ export const TERM_ORDER_LABELS: Record<SearchOrder, string> = {
 
 /**
  * One search of the site, whose results are mixed with those of the others. The same words
- * can be a term more than once, each time in another order: with no paging, that is how to
- * get more of what they find.
+ * can be a term more than once, each time in another order.
  */
 export interface SearchTerm {
   id: string
   query: string
   order: SearchOrder
-  /** What the server gave, for the order it was asked in; kept while another order is asked for */
-  fetched?: { order: SearchOrder; results: SearchResult[]; listingAmount: number; stale?: boolean }
+  /** What the server gave, one page after another, for the order it was asked in */
+  fetched?: {
+    order: SearchOrder
+    results: SearchResult[]
+    /** Where the next page starts; null when all of them are here */
+    nextOffset: number | null
+    stale?: boolean
+  }
   /** Why asking for an order failed */
   failed?: { order: SearchOrder; message: string }
 }
@@ -44,26 +49,18 @@ export function needsFetch(term: SearchTerm): boolean {
   return term.fetched?.order !== term.order || term.fetched.stale === true
 }
 
-/** The server gave a full page, so it may have found more than it gave. */
-export function isCapped(term: SearchTerm): boolean {
-  const fetched = term.fetched
-  return !!fetched && fetched.listingAmount > 0 && fetched.results.length >= fetched.listingAmount
+/** The terms without what they found: they are asked for again, from their first page. */
+export function dropResults(terms: SearchTerm[]): SearchTerm[] {
+  if (!terms.some((term) => term.fetched)) return terms
+  return terms.map((term) => ({ ...term, fetched: undefined }))
+}
+
+/** The server may have found more than it gave so far: its last page was a full one. */
+export function hasMore(term: SearchTerm): boolean {
+  return term.fetched?.order === term.order && term.fetched.nextOffset !== null
 }
 
 export const sameQuery = (a: string, b: string) => foldText(a.trim()) === foldText(b.trim())
-
-/** The order after the term's that its words do not have in another term yet, or null if they have all. */
-export function nextFreeOrder(terms: readonly SearchTerm[], term: SearchTerm): SearchOrder | null {
-  const taken = terms
-    .filter((other) => other.id !== term.id && sameQuery(other.query, term.query))
-    .map((other) => other.order)
-  const at = SEARCH_ORDERS.indexOf(term.order)
-  for (let step = 1; step < SEARCH_ORDERS.length; step++) {
-    const order = SEARCH_ORDERS[(at + step) % SEARCH_ORDERS.length]
-    if (!taken.includes(order)) return order
-  }
-  return null
-}
 
 /** A result of the mixed searches */
 export interface MixedResult extends SearchResult {

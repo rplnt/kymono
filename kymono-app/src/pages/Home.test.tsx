@@ -144,6 +144,62 @@ describe('Home page', () => {
     expect(backend.gets(path('friendsSubmissions'))).toHaveLength(1)
   })
 
+  describe('how many submissions are shown', () => {
+    const submissions = Array.from({ length: 20 }, (_, i) =>
+      rawSubmission({ node_id: String(900 + i), node_name: `post ${i}`, node_creator: '2001' })
+    )
+    const shown = (title: string) => within(moduleBox(title)).queryAllByText(/^post \d+$/).length
+    const showMore = (title: string) => within(moduleBox(title)).queryByText(/^show \d+ more$/)
+
+    beforeEach(() => {
+      setHostPage({ friends: ['2001'] })
+      mockBackend({ submissions })
+    })
+
+    it('is 5 at first and 15 at most by default', async () => {
+      renderApp('/home')
+      await screen.findByText('post 0')
+      expect(shown('friends.submissions')).toBe(5)
+
+      await userEvent.click(showMore('friends.submissions') as HTMLElement)
+      await userEvent.click(showMore('friends.submissions') as HTMLElement)
+
+      expect(shown('friends.submissions')).toBe(15)
+      expect(showMore('friends.submissions')).not.toBeInTheDocument()
+    })
+
+    it('follows the settings of each module', async () => {
+      setStoredConfig({
+        'home.latestSubmissionsEnabled': true,
+        'home.friendsSubmissionsCount': 10,
+        'home.friendsSubmissionsMax': 15,
+        'home.latestSubmissionsCount': 3,
+        'home.latestSubmissionsMax': 100,
+      })
+      renderApp('/home')
+      await screen.findAllByText('post 0')
+      expect(shown('friends.submissions')).toBe(10)
+      expect(shown('latest.submissions')).toBe(3)
+
+      // Only what is left up to the maximum
+      expect(showMore('friends.submissions')).toHaveTextContent('show 5 more')
+      await userEvent.click(showMore('friends.submissions') as HTMLElement)
+
+      expect(shown('friends.submissions')).toBe(15)
+      expect(showMore('friends.submissions')).not.toBeInTheDocument()
+      expect(shown('latest.submissions')).toBe(3)
+    })
+
+    it('never goes over the maximum, even at first', async () => {
+      setStoredConfig({ 'home.friendsSubmissionsCount': 20, 'home.friendsSubmissionsMax': 5 })
+      renderApp('/home')
+      await screen.findByText('post 0')
+
+      expect(shown('friends.submissions')).toBe(5)
+      expect(showMore('friends.submissions')).not.toBeInTheDocument()
+    })
+  })
+
   it('does not fetch for a disabled module', async () => {
     setStoredConfig({ 'home.mpnEnabled': false })
     const backend = mockBackend()

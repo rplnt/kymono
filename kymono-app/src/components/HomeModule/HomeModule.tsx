@@ -1,5 +1,13 @@
 import { Link } from 'react-router-dom'
 
+/** What every home module takes */
+export interface ModuleProps {
+  /** The first load bypasses the cache (pull to refresh) */
+  forceRefresh?: boolean
+  /** On a page of its own: shown even if it is off on Home, and with all there is */
+  standalone?: boolean
+}
+
 interface HomeModuleProps {
   title: string
   slug?: string

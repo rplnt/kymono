@@ -1,12 +1,17 @@
 import { useState } from 'react'
 import type { SettingTemplate, SettingOption, ConfigJson } from '@/types'
 import { useConfig } from '@/contexts'
-import { CONFIG_PATHS, CONFIG_DEFAULTS, DEFAULT_MODULE_ORDER } from '@/config'
+import { CONFIG_PATHS, CONFIG_DEFAULTS } from '@/config'
 import { useTitle } from '@/utils/useTitle'
+import { useOrderedModules } from './useOrderedModules'
 
 function d(path: string): SettingOption['value'] {
   return CONFIG_DEFAULTS[path] as SettingOption['value']
 }
+
+const SUBMISSIONS_COUNTS = [3, 5, 10, 15, 20]
+// The server gives the site's latest 128, which the friends' ones are picked from
+const SUBMISSIONS_MAXIMUMS = [5, 10, 15, 20, 30, 50, 100]
 
 const settingsConfig: ConfigJson = {
   version: 1,
@@ -152,57 +157,36 @@ const settingsConfig: ConfigJson = {
   ],
 }
 
-const MODULE_CONFIG: { id: string; label: string; enabledPath: string; orderPath: string }[] = [
-  {
-    id: 'quickBookmarks',
-    label: 'Quick Bookmarks',
-    enabledPath: CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED,
-    orderPath: CONFIG_PATHS.QUICK_BOOKMARKS_ORDER,
-  },
-  {
-    id: 'mpn',
-    label: 'Most Populated Nodes',
-    enabledPath: CONFIG_PATHS.MPN_ENABLED,
-    orderPath: CONFIG_PATHS.MPN_ORDER,
-  },
-  {
-    id: 'friendsSubmissions',
-    label: "Friends' Submissions",
-    enabledPath: CONFIG_PATHS.FRIENDS_SUBMISSIONS_ENABLED,
-    orderPath: CONFIG_PATHS.FRIENDS_SUBMISSIONS_ORDER,
-  },
-  {
-    id: 'latestSubmissions',
-    label: 'Latest Submissions',
-    enabledPath: CONFIG_PATHS.LATEST_SUBMISSIONS_ENABLED,
-    orderPath: CONFIG_PATHS.LATEST_SUBMISSIONS_ORDER,
-  },
-  {
-    id: 'hotNodes',
-    label: 'Hot Nodes',
-    enabledPath: CONFIG_PATHS.HOT_NODES_ENABLED,
-    orderPath: CONFIG_PATHS.HOT_NODES_ORDER,
-  },
-  {
-    id: 'freshK',
-    label: 'Fresh K',
-    enabledPath: CONFIG_PATHS.FRESH_K_ENABLED,
-    orderPath: CONFIG_PATHS.FRESH_K_ORDER,
-  },
-]
-
 type SettingValue = SettingOption['value']
+
+interface ChoiceSelectProps {
+  path: string
+  choices: (string | number)[]
+}
+
+function ChoiceSelect({ path, choices }: ChoiceSelectProps) {
+  const { getValue, setValue } = useConfig()
+  const value = getValue(path, (CONFIG_DEFAULTS[path] ?? choices[0]) as string | number)
+  return (
+    <select
+      value={String(value)}
+      // By index, so that a number is stored as a number
+      onChange={(e) => setValue(path, choices[e.target.selectedIndex])}
+      className="setting-select"
+    >
+      {choices.map((choice) => (
+        <option key={choice} value={choice}>
+          {choice}
+        </option>
+      ))}
+    </select>
+  )
+}
 
 function ModuleControl() {
   const { getValue, setValue: setConfigValue } = useConfig()
 
-  const sorted = [...MODULE_CONFIG].sort((a, b) => {
-    const defA = DEFAULT_MODULE_ORDER.indexOf(a.id)
-    const defB = DEFAULT_MODULE_ORDER.indexOf(b.id)
-    const orderA = getValue<number>(a.orderPath, defA === -1 ? 999 : defA)
-    const orderB = getValue<number>(b.orderPath, defB === -1 ? 999 : defB)
-    return orderA - orderB
-  })
+  const sorted = useOrderedModules()
 
   const moveUp = (index: number) => {
     if (index === 0) return
@@ -222,9 +206,13 @@ function ModuleControl() {
 
   return (
     <div className="setting-order-list">
+      <p className="setting-order-hint">
+        Ticked modules are on Home. A letter puts the module in the menu, as a page of its own.
+      </p>
       {sorted.map((mod, index) => {
         const enabledDefault = (CONFIG_DEFAULTS[mod.enabledPath] as boolean) ?? true
         const enabled = getValue<boolean>(mod.enabledPath, enabledDefault)
+        const inMenu = getValue<boolean>(mod.menuPath, false)
         return (
           <div key={mod.id} className="setting-order-item">
             <label className="setting-order-toggle">
@@ -237,6 +225,15 @@ function ModuleControl() {
               <span className="setting-order-label">{mod.label}</span>
             </label>
             <div className="setting-order-arrows">
+              <button
+                className={`btn-outline btn-small setting-order-btn${inMenu ? ' active' : ''}`}
+                onClick={() => setConfigValue(mod.menuPath, !inMenu)}
+                aria-pressed={inMenu}
+                aria-label={`${mod.label} in the menu`}
+                title={inMenu ? 'Remove from the menu' : 'Add to the menu'}
+              >
+                {mod.letter}
+              </button>
               <button
                 className="btn-outline btn-small setting-order-btn"
                 onClick={() => moveUp(index)}
@@ -254,6 +251,16 @@ function ModuleControl() {
                 ▼
               </button>
             </div>
+            {enabled && mod.countPath && mod.maxPath && (
+              <div className="setting-order-options">
+                <label>
+                  show <ChoiceSelect path={mod.countPath} choices={SUBMISSIONS_COUNTS} />
+                </label>
+                <label>
+                  up to <ChoiceSelect path={mod.maxPath} choices={SUBMISSIONS_MAXIMUMS} />
+                </label>
+              </div>
+            )}
           </div>
         )
       })}
@@ -289,19 +296,7 @@ function SettingControl({ category, option }: SettingControlProps) {
       )
 
     case 'enum':
-      return (
-        <select
-          value={String(value)}
-          onChange={(e) => handleChange(e.target.value)}
-          className="setting-select"
-        >
-          {(option.value as string[]).map((opt) => (
-            <option key={opt} value={opt}>
-              {opt}
-            </option>
-          ))}
-        </select>
-      )
+      return <ChoiceSelect path={path} choices={option.value as string[]} />
 
     case 'modules':
       return <ModuleControl />

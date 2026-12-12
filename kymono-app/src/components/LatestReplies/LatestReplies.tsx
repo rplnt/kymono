@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { LatestReply } from '@/types'
+import { NodeImage } from '@/components/NodeImage'
 import { NodeLink } from '@/components/NodeLink'
 
 const MAX_PER_GROUP = 3
@@ -14,10 +15,6 @@ interface LatestRepliesProps {
   replies: LatestReply[]
   lastLoadedAt: string | null
   onNavigate?: () => void
-}
-
-const hideBrokenImage = (e: React.SyntheticEvent<HTMLImageElement>) => {
-  e.currentTarget.style.display = 'none'
 }
 
 function ReplyGroupView({ group, onNavigate }: { group: ReplyGroup; onNavigate?: () => void }) {
@@ -37,12 +34,11 @@ function ReplyGroupView({ group, onNavigate }: { group: ReplyGroup; onNavigate?:
       {shown.map((reply) => (
         <div key={reply.id} className="lr-entry">
           <span className="lr-branch">{'\u2514'}</span>
-          <img
+          <NodeImage
             src={reply.creatorImageUrl}
             alt={reply.login}
             title={reply.login}
             className="lr-avatar avatar-img"
-            onError={hideBrokenImage}
           />
           <NodeLink id={reply.id} className="lr-text text-fade-right" onClick={onNavigate}>
             {reply.content}

@@ -10,6 +10,7 @@ import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
 import { BookmarkIcon } from '@/components/BookmarkIcon'
 import { LevelIcon } from '@/components/LevelIcon'
+import { NodeImage } from '@/components/NodeImage'
 import { NodeLink } from '@/components/NodeLink'
 import { Timestamp } from '@/components/Timestamp'
 
@@ -306,7 +307,7 @@ export function Stats() {
                 className={`stats-row list-row${v.permission ? ` level-${v.permission}` : ''}`}
               >
                 <NodeLink id={v.userId} className="stats-avatar-link" tabIndex={-1} aria-hidden>
-                  <img src={v.imageUrl} alt="" className="stats-avatar" loading="lazy" />
+                  <NodeImage src={v.imageUrl} className="stats-avatar" loading="lazy" />
                 </NodeLink>
                 <NodeLink id={v.userId} className={`stats-login comment-author${who}`}>
                   {v.login || v.userId}

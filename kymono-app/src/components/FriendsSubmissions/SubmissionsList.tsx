@@ -4,20 +4,22 @@ import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
 import { fetchFriendsSubmissions, formatRelativeString } from '@/utils'
 import { HomeModule, useModuleData } from '@/components/HomeModule'
+import type { ModuleProps } from '@/components/HomeModule'
 import { FeedEntry } from './FeedEntry'
 
-const ITEMS_PER_PAGE = 5
-const MAX_LOADS = 3 // initial + 2 "show more"
 const NO_ITEMS: FriendSubmission[] = []
 
-interface SubmissionsListProps {
+interface SubmissionsListProps extends ModuleProps {
   title: string
   slug?: string
   emptyMessage: string
   enabledPath: string
+  /** Setting: how many are shown at first, and added by each "show more" */
+  countPath: string
+  /** Setting: how many can be shown in all */
+  maxPath: string
   defaultEnabled?: boolean
   filter?: (item: FriendSubmission) => boolean
-  forceRefresh?: boolean
 }
 
 export function SubmissionsList({
@@ -25,13 +27,19 @@ export function SubmissionsList({
   slug,
   emptyMessage,
   enabledPath,
+  countPath,
+  maxPath,
   defaultEnabled = true,
   filter,
   forceRefresh,
+  standalone = false,
 }: SubmissionsListProps) {
-  const [enabled] = useConfigValue(enabledPath, defaultEnabled)
+  const [onHome] = useConfigValue(enabledPath, defaultEnabled)
+  const enabled = onHome || standalone
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
-  const [visibleCount, setVisibleCount] = useState(ITEMS_PER_PAGE)
+  const [perLoad] = useConfigValue<number>(countPath)
+  const [max] = useConfigValue<number>(maxPath)
+  const [loads, setLoads] = useState(1)
   const {
     data: items,
     loading,
@@ -48,10 +56,9 @@ export function SubmissionsList({
   if (!enabled) return null
 
   const filtered = filter ? items.filter(filter) : items
-  const maxVisible = MAX_LOADS * ITEMS_PER_PAGE
-  const visible = filtered.slice(0, visibleCount)
-  const canLoadMore = visibleCount < maxVisible && visibleCount < filtered.length
-  const nextBatch = Math.min(ITEMS_PER_PAGE, filtered.length - visibleCount)
+  const available = standalone ? filtered : filtered.slice(0, max)
+  const visible = standalone ? available : available.slice(0, loads * perLoad)
+  const nextBatch = Math.min(perLoad, available.length - visible.length)
 
   return (
     <HomeModule
@@ -62,7 +69,7 @@ export function SubmissionsList({
       empty={filtered.length === 0}
       emptyMessage={emptyMessage}
       onReload={() => {
-        setVisibleCount(ITEMS_PER_PAGE)
+        setLoads(1)
         reload()
       }}
     >
@@ -82,11 +89,8 @@ export function SubmissionsList({
         />
       ))}
 
-      {canLoadMore && (
-        <button
-          className="btn-show-more"
-          onClick={() => setVisibleCount((prev) => prev + ITEMS_PER_PAGE)}
-        >
+      {nextBatch > 0 && (
+        <button className="btn-show-more" onClick={() => setLoads((prev) => prev + 1)}>
           show {nextBatch} more
         </button>
       )}

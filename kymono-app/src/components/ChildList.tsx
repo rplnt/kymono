@@ -3,17 +3,18 @@ import type { NodeComment } from '@/types'
 import { NodeLink } from '@/components/NodeLink'
 
 interface ChildListProps {
+  /** In the server's order, by kind and then by name, so that a further page goes under these */
   items: NodeComment[]
 }
 
+/** Children listed by name. The filter looks through those that are loaded. */
 export function ChildList({ items }: ChildListProps) {
   const [filter, setFilter] = useState('')
 
-  const sorted = useMemo(() => [...items].sort((a, b) => a.name.localeCompare(b.name)), [items])
   const filtered = useMemo(() => {
     const needle = filter.toLowerCase()
-    return needle ? sorted.filter((c) => c.name.toLowerCase().includes(needle)) : sorted
-  }, [sorted, filter])
+    return needle ? items.filter((c) => c.name.toLowerCase().includes(needle)) : items
+  }, [items, filter])
 
   return (
     <>

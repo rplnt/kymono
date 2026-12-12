@@ -4,6 +4,7 @@ import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
 import { fetchLastKData, stripHtml } from '@/utils'
 import { HomeModule, useModuleData } from '@/components/HomeModule'
+import type { ModuleProps } from '@/components/HomeModule'
 import { FeedEntry } from '@/components/FriendsSubmissions/FeedEntry'
 
 const MAX_DISPLAY = 5
@@ -11,8 +12,9 @@ const NO_ITEMS: KItem[] = []
 
 const fetchFreshK = async (force: boolean) => (await fetchLastKData('1h', force)).items
 
-export function FreshK({ forceRefresh }: { forceRefresh?: boolean }) {
-  const [enabled] = useConfigValue<boolean>(CONFIG_PATHS.FRESH_K_ENABLED)
+export function FreshK({ forceRefresh, standalone = false }: ModuleProps) {
+  const [onHome] = useConfigValue<boolean>(CONFIG_PATHS.FRESH_K_ENABLED)
+  const enabled = onHome || standalone
   const {
     data: items,
     loading,
@@ -27,8 +29,12 @@ export function FreshK({ forceRefresh }: { forceRefresh?: boolean }) {
   })
 
   const visible = useMemo(
-    () => items.slice(0, MAX_DISPLAY).map((item) => ({ item, content: stripHtml(item.content) })),
-    [items]
+    () =>
+      (standalone ? items : items.slice(0, MAX_DISPLAY)).map((item) => ({
+        item,
+        content: stripHtml(item.content),
+      })),
+    [items, standalone]
   )
 
   if (!enabled) return null

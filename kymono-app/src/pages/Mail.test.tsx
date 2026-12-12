@@ -276,4 +276,162 @@ describe('Mail page', () => {
     expect(link).toHaveAttribute('href', 'https://x.sk/')
     expect(document.querySelector('.mail-body img')).toBeNull()
   })
+
+  describe('by pages', () => {
+    const MAIL_PAGE = `${config.base}${config.templates.mail}`
+    const names = () =>
+      Array.from(document.querySelectorAll('.conv-name')).map((el) => el.textContent)
+    const bodies = () =>
+      Array.from(document.querySelectorAll('.mail-body')).map((el) => el.textContent)
+    const day = (n: number) => `2026-03-${String(n).padStart(2, '0')} 10:00:00`
+    const olderMail = () => screen.getByRole('button', { name: 'load older mail' })
+    const olderMessages = () => screen.getByRole('button', { name: 'load older messages' })
+
+    // Newest first, as the server lists it
+    const longMail = () => [
+      fromThem({ mail_id: '9', mail_text: 'a9', mail_timestamp: day(9) }),
+      fromThem({ mail_id: '8', mail_text: 'a8', mail_timestamp: day(8) }),
+      fromThem({ mail_id: '7', mail_text: 'a7', mail_timestamp: day(7) }),
+      fromMe({ mail_id: '6', mail_text: 'b6', mail_timestamp: day(6) }),
+      fromCarol({ mail_id: '5', mail_text: 'c5', mail_timestamp: day(5) }),
+      fromThem({ mail_id: '4', mail_text: 'a4', mail_timestamp: day(4) }),
+      fromThem({ mail_id: '3', mail_text: 'a3', mail_timestamp: day(3) }),
+    ]
+
+    it('loads older mail under the latest, and says how far back it got', async () => {
+      const backend = mockBackend({ mail: longMail(), listingAmount: 2 })
+      renderApp('/mail')
+      await screen.findByText('alice')
+      expect(names()).toEqual(['alice'])
+      expect(screen.getByText(/loaded back to 08\.03\.2026/)).toBeInTheDocument()
+      expect(screen.queryByText('more in /id/24')).not.toBeInTheDocument()
+
+      await userEvent.click(olderMail())
+      await waitFor(() => expect(names()).toEqual(['alice', 'bob']))
+      expect(screen.getByText(/loaded back to 06\.03\.2026/)).toBeInTheDocument()
+      await userEvent.click(olderMail())
+      await waitFor(() => expect(names()).toEqual(['alice', 'bob', 'carol']))
+      await userEvent.click(olderMail())
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'load older mail' })).not.toBeInTheDocument()
+      )
+
+      expect(backend.posts(MAIL_PAGE).map((r) => r.form)).toEqual([
+        { get_children_offset: '2' },
+        { get_children_offset: '4' },
+        { get_children_offset: '6' },
+      ])
+      // Paging through mail reads none of it
+      expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(0)
+    })
+
+    it('loads a conversation further by itself, and the rest of the mail after that', async () => {
+      const backend = mockBackend({ mail: longMail(), listingAmount: 2 })
+      renderApp('/mail')
+      await userEvent.click(await screen.findByText('alice'))
+      expect(bodies()).toEqual(['a9', 'a8'])
+
+      await userEvent.click(olderMessages())
+      await waitFor(() => expect(bodies()).toEqual(['a9', 'a8', 'a7', 'a4']))
+      await userEvent.click(olderMessages())
+      await waitFor(() => expect(bodies()).toEqual(['a9', 'a8', 'a7', 'a4', 'a3']))
+      expect(screen.queryByRole('button', { name: 'load older messages' })).not.toBeInTheDocument()
+      expect(backend.posts(MAIL_PAGE).map((r) => r.form)).toEqual(
+        ['2', '4'].map((get_children_offset) => ({
+          template_event: 'filter_by',
+          search_type: 'mail_both',
+          mail_to: 'alice',
+          get_children_offset,
+        }))
+      )
+
+      // The list goes on from where it was: the conversation got further than it did
+      await backToList()
+      expect(names()).toEqual(['alice'])
+      await userEvent.click(olderMail())
+      await waitFor(() => expect(names()).toEqual(['alice', 'bob']))
+      expect(backend.posts(MAIL_PAGE).at(-1)?.form).toEqual({ get_children_offset: '2' })
+      await userEvent.click(olderMail())
+      await waitFor(() => expect(names()).toContain('carol'))
+      // A page with nothing that is not loaded yet is still not the end by itself
+      await userEvent.click(olderMail())
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'load older mail' })).not.toBeInTheDocument()
+      )
+    })
+
+    it('keeps the older mail when a message is sent and when mail is marked read', async () => {
+      const mail = longMail()
+      mail[0].mail_read = 'no'
+      const backend = mockBackend({ mail, listingAmount: 2 })
+      renderApp('/mail')
+      await screen.findByText('alice')
+      await userEvent.click(olderMail())
+      await waitFor(() => expect(names()).toContain('bob'))
+
+      await userEvent.click(conversation('alice'))
+      await waitFor(() => expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1))
+      await waitFor(() => expect(bodies()).toEqual(['a9', 'a8', 'a7']))
+
+      backend.data.mail.unshift(
+        fromMe({
+          mail_id: '10',
+          mail_to: '2000',
+          mail_to_name: 'alice',
+          mail_text: 'mine',
+          mail_timestamp: day(10),
+        })
+      )
+      await userEvent.type(screen.getByPlaceholderText('Write a message...'), 'mine')
+      await userEvent.click(screen.getByText('send'))
+      await waitFor(() => expect(bodies()).toEqual(['mine', 'a9', 'a8', 'a7']))
+      await backToList()
+      expect(names()).toEqual(['alice', 'bob'])
+      expect(screen.queryByText('NEW')).not.toBeInTheDocument()
+    })
+
+    it('finds the older mail again on the way back, and starts over on reload', async () => {
+      const mail = longMail()
+      mail[3].mail_text = '<a href="/id/500">a node</a>'
+      mockBackend({
+        mail,
+        listingAmount: 2,
+        nodes: { '500': nodeResponse({ node_id: '500', node_name: 'Linked node' }) },
+      })
+      renderApp('/mail')
+      await screen.findByText('alice')
+      await userEvent.click(olderMail())
+      await userEvent.click(await screen.findByText('bob'))
+      await userEvent.click(screen.getByText('a node'))
+      await screen.findByRole('heading', { name: 'Linked node' })
+
+      act(() => window.history.back())
+      expect(await screen.findByText('a node')).toBeInTheDocument()
+      await backToList()
+      expect(names()).toEqual(['alice', 'bob'])
+
+      await reload()
+      await waitFor(() => expect(names()).toEqual(['alice']))
+    })
+
+    it('offers older mail where a conversation has none loaded to go by', async () => {
+      mockBackend({ mail: longMail(), listingAmount: 2 })
+      renderApp('/mail/4000')
+      expect(await screen.findByText('No messages yet')).toBeInTheDocument()
+
+      await userEvent.click(olderMail())
+      await screen.findByText(/loaded back to 06/)
+      await userEvent.click(olderMail())
+      expect(await screen.findByText('c5')).toBeInTheDocument()
+    })
+
+    it('links to the site where the template does not page yet', async () => {
+      const backend = mockBackend()
+      backend.on(MAIL_PAGE, () => ({ body: jsonScript('kymono.mail', longMail()) }))
+      renderApp('/mail')
+
+      expect(await screen.findByText('more in /id/24')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'load older mail' })).not.toBeInTheDocument()
+    })
+  })
 })

@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
+import { NodeImage } from '@/components/NodeImage'
 
-/** A user's picture (or a placeholder) that opens their node. */
+/** A user's picture (or the placeholder) that opens their node. */
 export function UserAvatar({ userId, imageUrl }: { userId: string; imageUrl: string }) {
   const navigate = useNavigate()
   const open = (e: React.MouseEvent) => {
@@ -8,9 +9,5 @@ export function UserAvatar({ userId, imageUrl }: { userId: string; imageUrl: str
     navigate(`/id/${userId}`)
   }
 
-  return imageUrl ? (
-    <img src={imageUrl} alt="" className="comment-avatar avatar-img" onClick={open} />
-  ) : (
-    <div className="comment-avatar comment-avatar-placeholder" onClick={open} />
-  )
+  return <NodeImage src={imageUrl} className="comment-avatar avatar-img" onClick={open} />
 }

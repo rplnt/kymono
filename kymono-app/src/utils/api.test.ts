@@ -16,6 +16,7 @@ import {
   fetchKData,
   fetchMailData,
   fetchMpnData,
+  fetchMoreChildren,
   fetchNodeData,
   fetchPeopleData,
   fetchSearch,
@@ -101,7 +102,7 @@ describe('fetchNodeData', () => {
     const result = await fetchNodeData('500')
 
     expect(result.node.name).toBe('N')
-    expect(result.children.map((c) => c.content)).toEqual(['c'])
+    expect(result.children.items.map((c) => c.content)).toEqual(['c'])
     expect(result.anticsrf).toBe('test-anticsrf')
   })
 
@@ -129,7 +130,7 @@ describe('fetchFilteredChildren', () => {
       'test-anticsrf'
     )
 
-    expect(matches.map((c) => c.name)).toEqual(['studded tyres?', 're: lights'])
+    expect(matches.items.map((c) => c.name)).toEqual(['studded tyres?', 're: lights'])
     expect(backend.posts(nodePath).map((r) => r.form)).toEqual([
       {
         template_event: 'filter_by',
@@ -149,7 +150,7 @@ describe('fetchFilteredChildren', () => {
       'test-anticsrf'
     )
 
-    expect(matches.map((c) => c.owner)).toEqual(['zuzka'])
+    expect(matches.items.map((c) => c.owner)).toEqual(['zuzka'])
     expect(backend.posts(nodePath)[0].form).toMatchObject({
       search_type: 'user',
       node_content: 'zuzka',
@@ -166,13 +167,59 @@ describe('fetchFilteredChildren', () => {
   })
 })
 
+describe('fetchMoreChildren', () => {
+  const children = [
+    { node_id: '501', node_created: '2026-03-06 10:00:00' },
+    { node_id: '502', node_parent: '501', depth: 16, node_created: '2026-03-07 10:00:00' },
+    { node_id: '503', node_parent: '999', depth: 16 },
+    { node_id: '504' },
+  ]
+
+  it('tells what is new by the visit before, and who is cut off by what is listed', async () => {
+    const backend = mockBackend({
+      nodes: { '500': nodeResponse({}, children, { listing_amount: 1 }) },
+    })
+    const first = await fetchNodeData('500')
+    expect(first.children.nextOffset).toBe(1)
+
+    const second = await fetchMoreChildren('500', 1, first.children.items, first.lastVisit)
+    // Its parent is on the page before, and it came after the last visit
+    expect(second.items[0]).toMatchObject({ id: '502', isOrphan: false, isNew: true })
+    const third = await fetchMoreChildren('500', 2, first.children.items, first.lastVisit)
+    // Its parent is nowhere
+    expect(third.items[0]).toMatchObject({ id: '503', isOrphan: true })
+
+    expect(backend.posts(`/id/500/${config.templates.node}`).map((r) => r.form)).toEqual([
+      { get_children_offset: '1' },
+      { get_children_offset: '2' },
+    ])
+  })
+
+  it('does not count linked nodes, which the server adds to a page after counting it off', async () => {
+    mockBackend({
+      nodes: {
+        '500': nodeResponse({}, [{}, { node_status: 'linked' }, {}, {}], { listing_amount: 3 }),
+      },
+    })
+    expect((await fetchNodeData('500')).children.nextOffset).toBe(2)
+  })
+})
+
 describe('fetchMailData', () => {
+  it('reads an empty page, which the template prints as null, but not a page without mail', async () => {
+    const backend = mockBackend({ mail: [] })
+    expect(await fetchMailData()).toMatchObject({ items: [], nextOffset: null, paged: true })
+
+    backend.on(`${config.base}${config.templates.mail}`, () => ({ body: '<html>login</html>' }))
+    await expect(fetchMailData(true)).rejects.toThrow('Failed to parse mail data')
+  })
+
   it('returns messages with the read flag and the CSRF token', async () => {
     mockBackend({ mail: [rawMail({ mail_read: 'no' })] })
 
-    const { messages, anticsrf } = await fetchMailData()
+    const { items, anticsrf } = await fetchMailData()
 
-    expect(messages[0]).toMatchObject({ fromId: '2000', toId: '1000', text: 'hello', read: false })
+    expect(items[0]).toMatchObject({ fromId: '2000', toId: '1000', text: 'hello', read: false })
     expect(anticsrf).toBe('test-anticsrf')
   })
 })
@@ -267,8 +314,8 @@ describe('fetchSearch', () => {
 
     const page = await fetchSearch('linux', 'node_created')
 
-    expect(page.results.map((r) => r.id)).toEqual(['1'])
-    expect(page.listingAmount).toBe(32)
+    expect(page.items.map((r) => r.id)).toEqual(['1'])
+    expect(page.nextOffset).toBeNull()
     expect(backend.posts(searchPath)).toHaveLength(1)
     expect(backend.posts(searchPath)[0].form).toEqual({
       search: 'linux',
@@ -279,7 +326,7 @@ describe('fetchSearch', () => {
 
   it('finds nothing when the template prints null', async () => {
     mockBackend({ searchable: [] })
-    expect((await fetchSearch('nothing', 'default')).results).toEqual([])
+    expect((await fetchSearch('nothing', 'default')).items).toEqual([])
   })
 
   it('fails when the page has no results in it, as for a reader who is not signed in', async () => {

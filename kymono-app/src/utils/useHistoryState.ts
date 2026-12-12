@@ -1,15 +1,20 @@
 import { useCallback, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { readHistoryState, writeHistoryState } from './historyStateStore'
+import type { Lighten } from './historyStateStore'
 
 /**
  * Like useState, but the value belongs to the current history entry: going back or
  * forward to a page finds it as it was left (which tab, how much was revealed, what
  * was collapsed), while a fresh visit to the same address starts from `initial`.
+ *
+ * A value that can be big takes `lighten` (the same function on every render), by which it is
+ * made small again once enough other pages have been used since.
  */
 export function useHistoryState<T>(
   name: string,
-  initial: T
+  initial: T,
+  lighten?: Lighten<T>
 ): [T, (next: T | ((prev: T) => T)) => void] {
   const { key, pathname } = useLocation()
   // The first entry of a session has no key of its own, so the path is part of the identity
@@ -31,10 +36,10 @@ export function useHistoryState<T>(
     (next: T | ((prev: T) => T)) => {
       const prev = readHistoryState(entry, name, initialValue)
       const value = typeof next === 'function' ? (next as (prev: T) => T)(prev) : next
-      writeHistoryState(entry, name, value)
+      writeHistoryState(entry, name, value, lighten)
       setSlot({ entry, value })
     },
-    [entry, name, initialValue]
+    [entry, name, initialValue, lighten]
   )
 
   return [current.value, set]
