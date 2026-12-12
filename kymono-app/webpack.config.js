@@ -61,6 +61,8 @@ export default {
     static: './dist',
     hot: true,
     port: 5173,
-    historyApiFallback: true
+    historyApiFallback: true,
+    // Pages from the mock server have image URLs relative to the site
+    proxy: [{ context: ['/images'], target: 'http://localhost:8099' }]
   }
 }

@@ -11,7 +11,13 @@ from urllib.parse import parse_qs
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 
 app = FastAPI()
 
@@ -72,6 +78,33 @@ CONFIGURE_EVENTS = {
     "configure_content": ("node_content", "node_content"),
     "set_parent": ("new_parent", "node_parent"),
 }
+
+SITE = "https://kyberia.sk"
+
+# Mock mode: the signed-in user, as kymono-app/public/index.html has it
+MOCK_USER = "1203863"
+
+# How the saved pages name users, by their id
+USER_ID = re.compile(r'"(?:userId|node_creator|mail_from|mail_to)":\s*"?(\d+)')
+
+
+def mock_users() -> set[str]:
+    """The signed-in user and everybody in the saved lists (people, replies, K, mail...)."""
+    users = {MOCK_USER}
+    for file_path in (HTML_DIR / "base").glob("*.html"):
+        users.update(USER_ID.findall(file_path.read_text(encoding="utf-8")))
+    return users
+
+
+def user_image(user_id: str) -> str:
+    """A picture for a user, in a color of their own. It is filled to the edges, so that how
+    the app crops and rounds it can be seen."""
+    hue = int(user_id) * 137 % 360
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50">
+<rect width="50" height="50" fill="hsl({hue}, 60%, 40%)"/>
+<g fill="hsl({hue}, 70%, 80%)"><circle cx="25" cy="19" r="9"/><path d="M7 50a18 18 0 0 1 36 0z"/></g>
+</svg>"""
+
 
 MAIL_NODE = "24"
 MAIL_TEMPLATE = "9301411"
@@ -503,6 +536,15 @@ async def check_new_mail(request: Request) -> Response:
     return PlainTextResponse(str(count))
 
 
+@app.get("/images/nodes/{first}/{second}/{name}")
+async def get_node_image(first: str, second: str, name: str) -> Response:
+    """A made-up picture for a mock user; any other is on the real site: the browser is sent there."""
+    user_id = name.removesuffix(".gif")
+    if not PROXY_MODE and user_id in mock_users():
+        return Response(content=user_image(user_id), media_type="image/svg+xml")
+    return RedirectResponse(f"{PROXY_HOST or SITE}/images/nodes/{first}/{second}/{name}")
+
+
 @app.get("/")
 async def root():
     """Health check endpoint."""
@@ -526,7 +568,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--host",
         type=str,
-        default="https://kyberia.sk",
+        default=SITE,
         help="Target host for proxy mode (default: https://kyberia.sk)",
     )
     parser.add_argument(

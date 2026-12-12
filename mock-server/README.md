@@ -34,6 +34,10 @@ orders by `order_by` (K and created; default and views leave them as found) and 
 10 results at most, so that a search can fill its page; null for none and for less than 2
 characters.
 
+Pictures (`/images/nodes/...`) are made up for the signed-in user (`MOCK_USER` in `main.py`, the
+same as `kymono.userId` in `../kymono-app/public/index.html`) and for every user in the pages
+in `html/base/`. Any other picture redirects to the real site, as all do in proxy mode.
+
 Writes are accepted without being stored, with one exception: configuring a node (title,
 content, parent) is kept in memory until the server stops, so that the configuration view
 can read its change back, and showing the mail node (`/id/24/<mail template>`, served from

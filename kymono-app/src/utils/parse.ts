@@ -30,7 +30,8 @@ import {
 
 export function getImageUrl(nodeId: string): string {
   if (!nodeId || nodeId.length < 2) return ''
-  return `${config.externalBase}/images/nodes/${nodeId[0]}/${nodeId[1]}/${nodeId}.gif`
+  // On localhost the mock server has pictures of the mock users, and sends the rest to the site
+  return `${config.apiBase}/images/nodes/${nodeId[0]}/${nodeId[1]}/${nodeId}.gif`
 }
 
 // Raw JSON types from server
