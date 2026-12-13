@@ -104,4 +104,23 @@ describe('useLoad', () => {
     act(() => result.current.setData('written'))
     expect(result.current.data).toBe('written')
   })
+
+  it('drops what is still on its way for what was read some other way', async () => {
+    const fetch = jest.fn().mockResolvedValue('loaded')
+    const onLoaded = jest.fn()
+    const { result } = renderHook(() => useLoad(fetch, { failure, onLoaded }))
+    await waitFor(() => expect(result.current.data).toBe('loaded'))
+
+    const slow = deferred<string>()
+    fetch.mockReturnValueOnce(slow.promise)
+    act(() => void result.current.reload())
+    expect(result.current).toMatchObject({ data: null, loading: true })
+
+    // It was asked for before this was read, so this is the later of the two
+    act(() => result.current.setData('written'))
+    expect(result.current).toMatchObject({ data: 'written', loading: false, error: null })
+    await act(async () => slow.resolve('asked for earlier'))
+    expect(result.current.data).toBe('written')
+    expect(onLoaded).toHaveBeenCalledTimes(1)
+  })
 })

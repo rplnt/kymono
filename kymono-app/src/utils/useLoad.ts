@@ -33,7 +33,10 @@ export interface Load<T> {
   /** Counts the answers: a key for what is to start anew with each of them */
   version: number
   reload: (options?: ReloadOptions) => Promise<void>
-  /** Puts in what was read some other way (after a write, say) */
+  /**
+   * Puts in what was read some other way (as the answer to a write, say). It is the latest
+   * there is: whatever is still on its way was asked for before it, and is dropped.
+   */
   setData: (data: T) => void
 }
 
@@ -52,6 +55,8 @@ export function useLoad<T>(fetch: (force: boolean) => Promise<T>, config: LoadCo
   })
   // Identifies the latest load, so an answer that comes late is ignored
   const runRef = useRef(0)
+  // The fetch of the latest load
+  const startedRef = useRef<unknown>(null)
   const latest = useRef(config)
   useEffect(() => {
     latest.current = config
@@ -60,6 +65,7 @@ export function useLoad<T>(fetch: (force: boolean) => Promise<T>, config: LoadCo
   const load = useCallback(
     async (force: boolean, quiet: boolean) => {
       const run = ++runRef.current
+      startedRef.current = fetch
       try {
         const loaded = await fetch(force)
         if (run !== runRef.current) return
@@ -116,7 +122,12 @@ export function useLoad<T>(fetch: (force: boolean) => Promise<T>, config: LoadCo
   )
 
   const setData = useCallback(
-    (data: T) => setState((prev) => (prev.fetch === fetch ? { ...prev, data } : prev)),
+    (data: T) => {
+      // For a fetch that has not started to load, there is nothing to put it in place of
+      if (startedRef.current !== fetch) return
+      runRef.current++
+      setState((prev) => ({ fetch, data, loading: false, error: null, version: prev.version }))
+    },
     [fetch]
   )
 

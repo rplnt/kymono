@@ -254,6 +254,41 @@ describe('Mail page', () => {
     error.mockRestore()
   })
 
+  it('does not take mail for unread again that was asked for before it was read', async () => {
+    const mailPath = `${config.base}${config.templates.mail}`
+    const unreadMail = [
+      fromThem({ mail_id: '1', mail_text: 'from alice', mail_read: 'no' }),
+      fromMe({ mail_id: '2', mail_text: 'to bob' }),
+    ]
+    const backend = mockBackend({ mail: unreadMail.map((m) => ({ ...m })) })
+    renderApp('/mail')
+    await userEvent.click(await screen.findByText('bob'))
+
+    // Sending loads the mail again, and this time the answer is slow
+    const slow = deferred<MockResponse>()
+    backend.on(mailPath, () => slow.promise)
+    await userEvent.type(await screen.findByPlaceholderText('Write a message...'), 'hi')
+    await userEvent.click(screen.getByText('send'))
+    await waitFor(() => expect(backend.gets(mailPath)).toHaveLength(2))
+
+    await backToList()
+    await userEvent.click(conversation('alice'))
+    await waitFor(() => expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1))
+    await backToList()
+    await waitFor(() =>
+      expect(within(conversation('alice')).queryByText('NEW')).not.toBeInTheDocument()
+    )
+
+    await act(async () => {
+      slow.resolve({
+        body:
+          jsonScript('kymono.mail', unreadMail) + jsonScript('kymono.anticsrf', 'test-anticsrf'),
+      })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(within(conversation('alice')).queryByText('NEW')).not.toBeInTheDocument()
+  })
+
   it('sends a reply with the CSRF token and reloads', async () => {
     const backend = mockBackend({ mail: [fromThem()] })
     renderApp('/mail/2000')

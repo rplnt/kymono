@@ -1,11 +1,10 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import type { NodeComment, Page } from '@/types'
 import { useCurrentNode, useConfigValue, useUser } from '@/contexts'
 import {
   fetchNodeData,
   fetchMoreChildren,
-  fetchFilteredChildren,
   scrollToElement,
   recordVisit,
   toggleStar,
@@ -19,21 +18,13 @@ import { useHistoryState } from '@/utils/useHistoryState'
 import { useLoad } from '@/utils/useLoad'
 import { dropLaterPages, usePagedList } from '@/utils/paging'
 import type { LaterPages } from '@/utils/paging'
-import {
-  indexForNarrowing,
-  narrowMatches,
-  nextMatchOrder,
-  sortMatches,
-  toFilterQuery,
-} from '@/utils/nodeFilter'
-import type { MatchOrder } from '@/utils/nodeFilter'
+import { useNodeFilter } from '@/utils/useNodeFilter'
 import { nodeAuthors } from '@/utils/userSuggestions'
 import type { CollapseState } from '@/utils/thread'
 import { CONFIG_PATHS } from '@/config'
 import { ChildList } from '@/components/ChildList'
 import { Comment } from '@/components/Comment'
 import { FilterResults } from '@/components/FilterResults'
-import type { FilterOutcome } from '@/components/FilterResults'
 import { getCommentIndent } from '@/components/commentIndent'
 import { LoadError } from '@/components/LoadError'
 import { LoadNextPage } from '@/components/LoadNextPage'
@@ -43,8 +34,6 @@ import { ReplyForm } from '@/components/ReplyForm'
 import { WallPost } from '@/components/WallPost'
 
 const NOTHING_COLLAPSED = new Map<string, CollapseState>()
-// How many matches of a filter are shown at a time, where comments are shown progressively
-const MATCHES_PER_BATCH = 30
 const NO_COMMENTS: NodeComment[] = []
 
 // Templates whose children are listed by name instead of shown as a thread
@@ -55,11 +44,9 @@ interface FirstChildren extends Page<NodeComment> {
   lastVisit?: Date
 }
 
-/** The first page of what a filter found, or why it found nothing */
-interface FilterAnswer {
-  filterId: string
-  page?: Page<NodeComment>
-  error?: string
+const scrollToComments = () => {
+  const commentsEl = document.querySelector('.node-comments')
+  if (commentsEl) scrollToElement(commentsEl)
 }
 
 export function Node() {
@@ -84,26 +71,6 @@ export function Node() {
   const [hideTopic] = useConfigValue<boolean>(CONFIG_PATHS.NODE_HIDE_TOPIC)
   const [visibleBatches, setVisibleBatches] = useHistoryState('node.batches', 1)
   const [starred, setStarred] = useState(false)
-  // What the comments are filtered by, as it was typed. It belongs to the history entry
-  // too: opening a match and coming back finds the matches again.
-  const [filterInput, setFilterInput] = useHistoryState('node.filter', '')
-  // The node whose filter modal is open
-  const [filterOpenFor, setFilterOpenFor] = useState<string | null>(null)
-  // Counts the times the matches were asked for again (a retry, a reply, the same filter resent)
-  const [filterRun, setFilterRun] = useState(0)
-  const [filterAnswer, setFilterAnswer] = useState<FilterAnswer | null>(null)
-  const [laterMatches, setLaterMatches] = useHistoryState<LaterPages<NodeComment> | null>(
-    'node.laterMatches',
-    null,
-    dropLaterPages
-  )
-  // What was typed to narrow the matches down, without asking the server again
-  const [narrow, setNarrow] = useHistoryState('node.narrow', '')
-  const [matchBatches, setMatchBatches] = useHistoryState('node.matchBatches', 1)
-  // The order the matches are shown in, also made here
-  const [matchOrder, setMatchOrder] = useHistoryState<MatchOrder>('node.matchOrder', 'thread')
-  const scrollToMatchesRef = useRef(false)
-
   const fetchNode = useCallback(() => fetchNodeData(nodeId ?? ''), [nodeId])
   // A quiet reload keeps what is on screen (and how far it has been revealed or collapsed)
   // until the new data arrives
@@ -161,48 +128,13 @@ export function Node() {
   const comments = childPages.items
 
   // The filter is looked up once the node it belongs to is the one on screen
-  const filter = useMemo(() => toFilterQuery(filterInput), [filterInput])
-  const loadedId = node?.id === nodeId ? node?.id : undefined
-  const filterId = filter && loadedId ? `${loadedId}\n${filter.kind}\n${filter.value}` : null
-
-  useEffect(() => {
-    if (!filter || !loadedId || !filterId) return
-    let stale = false
-    fetchFilteredChildren(loadedId, filter, anticsrf).then(
-      (page) => {
-        if (!stale) setFilterAnswer({ filterId, page })
-      },
-      (err) => {
-        if (stale) return
-        console.error('Failed to filter node:', err)
-        setFilterAnswer({
-          filterId,
-          error: err instanceof Error ? err.message : 'Failed to filter node',
-        })
-      }
-    )
-    return () => {
-      stale = true
-    }
-  }, [filter, loadedId, filterId, anticsrf, filterRun])
-
-  // An answer to another filter is not this one's: until its own arrives, it is loading
-  const answer = filterId !== null && filterAnswer?.filterId === filterId ? filterAnswer : null
-  const matchPages = usePagedList({
-    listKey: filterId ?? '',
-    first: answer?.page ?? null,
-    later: laterMatches,
-    setLater: setLaterMatches,
-    fetchPage: (offset) =>
-      filter && loadedId
-        ? fetchFilteredChildren(loadedId, filter, anticsrf, offset)
-        : Promise.reject(new Error('No filter to load more of')),
+  const nodeFilter = useNodeFilter({
+    nodeId: node?.id === nodeId ? node?.id : undefined,
+    anticsrf,
+    progressive: progressiveComments,
+    showMatches: scrollToComments,
   })
-  const matches = matchPages.items
-  const filterOutcome = useMemo<FilterOutcome | null>(
-    () => answer && (answer.page ? { matches } : { error: answer.error }),
-    [answer, matches]
-  )
+  const filter = nodeFilter.query
 
   // A user's node is their profile, and its direct children are their wall
   const isUser = node?.isUser ?? false
@@ -248,16 +180,6 @@ export function Node() {
     [setVisibleBatches]
   )
 
-  // The matches of a filter come a page at a time, as the thread does, and are revealed like it
-  const ordered = useMemo(() => sortMatches(matches, matchOrder), [matches, matchOrder])
-  const narrowIndex = useMemo(() => indexForNarrowing(ordered), [ordered])
-  const narrowed = useMemo(() => narrowMatches(narrowIndex, narrow), [narrowIndex, narrow])
-  const matchCount = narrowed.length
-  const matchesShown = progressiveComments
-    ? Math.min(matchBatches * MATCHES_PER_BATCH, matchCount)
-    : matchCount
-  const showMoreMatches = useCallback(() => setMatchBatches((prev) => prev + 1), [setMatchBatches])
-
   // A page is asked for by its button only, never by scrolling: each counts as a visit. The
   // first of what it brings is shown right away, as the end of what is revealed was reached.
   const { load: loadChildPage } = childPages
@@ -265,17 +187,12 @@ export function Node() {
     showNextBatch()
     loadChildPage()
   }, [showNextBatch, loadChildPage])
-  const { load: loadMatchPage } = matchPages
-  const loadNextMatches = useCallback(() => {
-    showMoreMatches()
-    loadMatchPage()
-  }, [showMoreMatches, loadMatchPage])
 
-  const moreToReveal = filter ? matchesShown < matchCount : thread.remainingBatches > 0
+  const moreToReveal = filter ? nodeFilter.moreToShow : thread.remainingBatches > 0
   useProgressiveReveal({
     enabled: progressiveComments && autoLoadCommentsOnScroll && moreToReveal,
-    revealed: filter ? matchBatches : visibleBatches,
-    onReveal: filter ? showMoreMatches : showNextBatch,
+    revealed: filter ? nodeFilter.batches : visibleBatches,
+    onReveal: filter ? nodeFilter.showMore : showNextBatch,
   })
 
   // Clear current node when leaving
@@ -285,59 +202,12 @@ export function Node() {
     }
   }, [setCurrentNode])
 
-  const scrollToComments = () => {
-    const commentsEl = document.querySelector('.node-comments')
-    if (commentsEl) scrollToElement(commentsEl)
-  }
-
-  // The comments are below the topic and the reply form, out of sight of where the filter
-  // was asked for: once when it is sent, and again when the matches have taken their place.
-  useEffect(() => {
-    if (filterOutcome && scrollToMatchesRef.current) {
-      scrollToMatchesRef.current = false
-      scrollToComments()
-    }
-  }, [filterOutcome])
-
-  const applyFilter = (input: string) => {
-    setFilterInput(input)
-    matchPages.clear()
-    setNarrow('')
-    setMatchOrder('thread')
-    setMatchBatches(1)
-    setFilterRun((run) => run + 1)
-    setFilterOpenFor(null)
-    scrollToMatchesRef.current = true
-    scrollToComments()
-  }
-
-  const clearFilter = () => {
-    setFilterInput('')
-    matchPages.clear()
-    setNarrow('')
-    setMatchOrder('thread')
-  }
-
-  const narrowDown = (typed: string) => {
-    setNarrow(typed)
-    setMatchBatches(1)
-  }
-
-  const changeMatchOrder = () => {
-    setMatchOrder(nextMatchOrder)
-    setMatchBatches(1)
-  }
-
-  const retryFilter = () => {
-    setFilterAnswer(null)
-    setFilterRun((run) => run + 1)
-  }
-
+  const { rerun: rerunFilter } = nodeFilter
   const reloadAfterReply = useCallback(async () => {
     await reload({ quiet: true })
     // The reply may be a match
-    setFilterRun((run) => run + 1)
-  }, [reload])
+    rerunFilter()
+  }, [reload, rerunFilter])
 
   if (loading) {
     return (
@@ -362,7 +232,6 @@ export function Node() {
   const isList = !isUser && isListTemplate(node.templateId)
   // Only a thread is filtered: a list has its own filter by name, a wall is short
   const canFilter = !isUser && !isList
-  const openFilter = () => setFilterOpenFor(node.id)
   const nextChildren = (
     <LoadNextPage
       nextOffset={childPages.nextOffset}
@@ -383,7 +252,7 @@ export function Node() {
         starred={starred}
         onToggleStar={() => setStarred(toggleStar(node.id, node.name))}
         onScrollToComments={scrollToComments}
-        onOpenFilter={canFilter ? openFilter : undefined}
+        onOpenFilter={canFilter ? nodeFilter.edit : undefined}
         filtered={canFilter && filter !== null}
       />
 
@@ -436,30 +305,30 @@ export function Node() {
             ) : filter ? (
               <FilterResults
                 filter={filter}
-                outcome={filterOutcome}
+                outcome={nodeFilter.outcome}
                 nodeDepth={node.depth}
-                narrow={narrow}
-                narrowed={narrowed}
-                onNarrow={narrowDown}
-                order={matchOrder}
-                onChangeOrder={changeMatchOrder}
-                shown={matchesShown}
-                batchSize={MATCHES_PER_BATCH}
-                onShowMore={showMoreMatches}
-                hasMore={matchPages.nextOffset !== null}
+                narrow={nodeFilter.narrow}
+                narrowed={nodeFilter.narrowed}
+                onNarrow={nodeFilter.narrowDown}
+                order={nodeFilter.order}
+                onChangeOrder={nodeFilter.changeOrder}
+                shown={nodeFilter.shown}
+                batchSize={nodeFilter.batchSize}
+                onShowMore={nodeFilter.showMore}
+                hasMore={nodeFilter.nextOffset !== null}
                 nextPage={
                   <LoadNextPage
-                    nextOffset={matchPages.nextOffset}
-                    loading={matchPages.loading}
-                    failed={matchPages.failed}
-                    onLoad={loadNextMatches}
+                    nextOffset={nodeFilter.nextOffset}
+                    loading={nodeFilter.loadingNext}
+                    failed={nodeFilter.nextFailed}
+                    onLoad={nodeFilter.loadNext}
                   />
                 }
                 collapsed={collapsedComments}
                 onToggleCollapse={toggleCommentCollapsed}
-                onEdit={openFilter}
-                onClear={clearFilter}
-                onRetry={retryFilter}
+                onEdit={nodeFilter.edit}
+                onClear={nodeFilter.clear}
+                onRetry={nodeFilter.retry}
               />
             ) : (
               thread.rows.map(({ comment, level, prevId, nextId, hiddenCount }) => (
@@ -493,13 +362,13 @@ export function Node() {
         </>
       )}
 
-      {canFilter && filterOpenFor === node.id && (
+      {canFilter && nodeFilter.editing && (
         <NodeFilterModal
           nodeName={node.name}
-          initial={filterInput}
+          initial={nodeFilter.input}
           authors={authors}
-          onSubmit={applyFilter}
-          onClose={() => setFilterOpenFor(null)}
+          onSubmit={nodeFilter.apply}
+          onClose={nodeFilter.stopEditing}
         />
       )}
     </div>

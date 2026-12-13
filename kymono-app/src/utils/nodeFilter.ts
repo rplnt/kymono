@@ -39,6 +39,12 @@ export function toFilterQuery(input: string): FilterQuery | null {
 }
 
 /** A match of a filter with the text it can be narrowed by, folded once for all the typing */
+/** What a filter request came back with */
+export interface FilterOutcome {
+  matches?: NodeComment[]
+  error?: string
+}
+
 export interface NarrowEntry {
   comment: NodeComment
   text: string

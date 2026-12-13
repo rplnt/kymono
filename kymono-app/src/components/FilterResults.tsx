@@ -2,17 +2,11 @@ import { useMemo } from 'react'
 import type { ReactNode } from 'react'
 import type { NodeComment } from '@/types'
 import { MATCH_ORDER_LABELS, narrowWords } from '@/utils/nodeFilter'
-import type { FilterQuery, MatchOrder } from '@/utils/nodeFilter'
+import type { FilterOutcome, FilterQuery, MatchOrder } from '@/utils/nodeFilter'
 import { levelUnder } from '@/utils/thread'
 import type { CollapseState } from '@/utils/thread'
 import { Comment } from '@/components/Comment'
 import { LoadError } from '@/components/LoadError'
-
-/** What a filter request came back with */
-export interface FilterOutcome {
-  matches?: NodeComment[]
-  error?: string
-}
 
 interface FilterResultsProps {
   filter: FilterQuery
