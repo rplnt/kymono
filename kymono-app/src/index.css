@@ -333,7 +333,8 @@ a {
 }
 
 .btn-menu.btn-sidebar {
-  padding-inline: 27px 15px;
+  min-width: 0;
+  padding-inline: 20px 15px;
 }
 
 /* Three bars, drawn: the size of the ☰ character depends on the font of the device. In line
