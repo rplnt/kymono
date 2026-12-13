@@ -1,15 +1,17 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
-import type { KItem, Page } from '@/types'
+import React, { useCallback } from 'react'
+import type { KItem } from '@/types'
 import { useConfigValue } from '@/contexts'
 import { fetchKData, fetchLastKData, fetchNodeK } from '@/utils'
 import { useTitle } from '@/utils/useTitle'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
 import { useHistoryState } from '@/utils/useHistoryState'
+import { useLoad } from '@/utils/useLoad'
 import { dropLaterPages, usePagedList } from '@/utils/paging'
 import type { LaterPages } from '@/utils/paging'
 import { config, CONFIG_PATHS } from '@/config'
 import { KItemCard } from '@/components/KItemCard'
+import { LoadError } from '@/components/LoadError'
 import { LoadNextPage } from '@/components/LoadNextPage'
 
 type KTab = 'k' | '1h' | '1d' | '1w'
@@ -29,15 +31,9 @@ const isNsfw = (item: KItem) =>
 
 export function K() {
   useTitle('K')
-  const [firstPage, setFirstPage] = useState<Page<KItem> | null>(null)
-  const [anticsrf, setAnticsrf] = useState<string | undefined>()
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
   // Tab and number of revealed items belong to the history entry, so that coming
   // back to the list finds it as long as it was (and the scroll position still fits)
   const [activeTab, setActiveTab] = useHistoryState<KTab>('k.tab', 'k')
-  // Bumped per load: cards are keyed by it, so reloaded data starts from clean cards
-  const [generation, setGeneration] = useState(0)
   const [showCommentToolbar] = useConfigValue<boolean>(CONFIG_PATHS.COMMENT_TOOLBAR)
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
   const [progressiveDisplay] = useConfigValue<boolean>(CONFIG_PATHS.K_PROGRESSIVE_DISPLAY)
@@ -49,27 +45,19 @@ export function K() {
     null,
     dropLaterPages
   )
-  // Identifies the latest load, so a slow response for another tab is ignored
-  const loadIdRef = useRef(0)
-
-  const loadData = useCallback(async (tab: KTab, force = false) => {
-    const loadId = ++loadIdRef.current
-    setLoading(true)
-    setError(null)
-    try {
-      const data = tab === 'k' ? await fetchKData(force) : await fetchLastKData(tab, force)
-      if (loadId !== loadIdRef.current) return
-      setFirstPage(data)
-      setAnticsrf(data.anticsrf)
-      setGeneration((g) => g + 1)
-    } catch (err) {
-      if (loadId !== loadIdRef.current) return
-      console.error('Failed to load K data:', err)
-      setError(':(')
-    } finally {
-      if (loadId === loadIdRef.current) setLoading(false)
-    }
-  }, [])
+  const fetchTab = useCallback(
+    (force: boolean) => (activeTab === 'k' ? fetchKData(force) : fetchLastKData(activeTab, force)),
+    [activeTab]
+  )
+  // Cards are keyed by `generation`, so reloaded data starts from clean cards
+  const {
+    data: firstPage,
+    loading,
+    error,
+    version: generation,
+    reload,
+  } = useLoad(fetchTab, { failure: 'Failed to load K data' })
+  const anticsrf = firstPage?.anticsrf
 
   // Only K comes by pages: what got K lately (1H, 1D, 1W) is given whole
   const paged = usePagedList({
@@ -84,12 +72,8 @@ export function K() {
   usePullToRefresh(() => {
     paged.clear()
     setVisibleCount(INITIAL_VISIBLE)
-    return loadData(activeTab, true)
+    return reload({ force: true })
   })
-
-  useEffect(() => {
-    loadData(activeTab)
-  }, [loadData, activeTab])
 
   const filteredItems = nsfwFilter ? items.filter((item) => !isNsfw(item)) : items
   const displayItems = progressiveDisplay ? filteredItems.slice(0, visibleCount) : filteredItems
@@ -147,13 +131,9 @@ export function K() {
 
   if (error) {
     return (
-      <div className="error-container">
+      <LoadError message=":(" onRetry={() => reload({ force: true })}>
         {tabBar}
-        <p className="error-message">{error}</p>
-        <button className="btn-outline" onClick={() => loadData(activeTab, true)}>
-          Retry
-        </button>
-      </div>
+      </LoadError>
     )
   }
 

@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import type { KItem, NodeData, NodeKType, Page } from '@/types'
+import type { KItem, NodeData, NodeKType } from '@/types'
 import { CONFIG_PATHS } from '@/config'
 import { useConfigValue, useCurrentNode } from '@/contexts'
 import { fetchNodeK } from '@/utils'
 import { useTitle } from '@/utils/useTitle'
 import { useHistoryState } from '@/utils/useHistoryState'
+import { useLoad } from '@/utils/useLoad'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
 import { dropLaterPages, usePagedList } from '@/utils/paging'
 import type { LaterPages } from '@/utils/paging'
 import { KItemCard } from '@/components/KItemCard'
+import { LoadError } from '@/components/LoadError'
 import { LoadNextPage } from '@/components/LoadNextPage'
 import { NodeTitle } from '@/components/NodeTitle'
 
@@ -28,53 +30,34 @@ export function NodeK() {
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
   const [autoLoadOnScroll] = useConfigValue<boolean>(CONFIG_PATHS.K_AUTO_LOAD_SCROLL)
   const [tab, setTab] = useHistoryState<NodeKType>('nodeK.tab', 'k')
-  const [node, setNode] = useState<NodeData | null>(null)
-  const [firstPage, setFirstPage] = useState<Page<KItem> | null>(null)
+  // Kept while another tab of the same node loads, so that its name stays above the tabs
+  const [loadedNode, setLoadedNode] = useState<NodeData | null>(null)
+  const node = loadedNode?.id === nodeId ? loadedNode : null
   // Pages after the first belong to the history entry: coming back finds the list as long as it was
   const [later, setLater] = useHistoryState<LaterPages<KItem> | null>(
     'nodeK.later',
     null,
     dropLaterPages
   )
-  const [anticsrf, setAnticsrf] = useState<string | undefined>()
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  // Bumped per first page: cards are keyed by it, so reloaded data starts from clean cards
-  const [generation, setGeneration] = useState(0)
-  // Identifies the latest first page, so that answers for an earlier tab or node are ignored
-  const loadIdRef = useRef(0)
+  const fetchFirst = useCallback(() => fetchNodeK(nodeId ?? '', tab), [nodeId, tab])
+  // Cards are keyed by `generation`, so reloaded data starts from clean cards
+  const {
+    data: firstPage,
+    loading,
+    error,
+    version: generation,
+    reload,
+  } = useLoad(fetchFirst, {
+    failure: 'Failed to load node K',
+    onLoaded: (page) => {
+      setLoadedNode(page.node)
+      // The side panel shows the node whose K this is
+      setCurrentNode(page.node)
+    },
+  })
+  const anticsrf = firstPage?.anticsrf
 
   useTitle(node ? `K: ${node.name}` : 'K')
-
-  const loadFirst = useCallback(
-    async (quiet = false) => {
-      const loadId = ++loadIdRef.current
-      if (!nodeId) return
-      if (!quiet) {
-        setNode((current) => (current?.id === nodeId ? current : null))
-        setFirstPage(null)
-        setLoading(true)
-      }
-      setError(null)
-      try {
-        const page = await fetchNodeK(nodeId, tab)
-        if (loadId !== loadIdRef.current) return
-        setNode(page.node)
-        // The side panel shows the node whose K this is
-        setCurrentNode(page.node)
-        setFirstPage(page)
-        setAnticsrf(page.anticsrf)
-        setGeneration((g) => g + 1)
-      } catch (err) {
-        if (loadId !== loadIdRef.current) return
-        console.error('Failed to load node K:', err)
-        setError(err instanceof Error ? err.message : 'Failed to load K')
-      } finally {
-        if (loadId === loadIdRef.current) setLoading(false)
-      }
-    },
-    [nodeId, tab, setCurrentNode]
-  )
 
   const paged = usePagedList({
     listKey: `${nodeId} ${tab}`,
@@ -85,15 +68,11 @@ export function NodeK() {
   })
   const { items, nextOffset } = paged
 
-  useEffect(() => {
-    loadFirst()
-  }, [loadFirst])
-
   useEffect(() => () => setCurrentNode(null), [setCurrentNode])
 
   usePullToRefresh(() => {
     paged.clear()
-    return loadFirst(true)
+    return reload({ quiet: true })
   })
 
   useProgressiveReveal({
@@ -137,14 +116,10 @@ export function NodeK() {
 
   if (error) {
     return (
-      <div className="error-container">
+      <LoadError message={error} onRetry={() => reload()}>
         {header}
         {tabBar}
-        <p className="error-message">{error}</p>
-        <button className="btn-outline" onClick={() => loadFirst()}>
-          Retry
-        </button>
-      </div>
+      </LoadError>
     )
   }
 

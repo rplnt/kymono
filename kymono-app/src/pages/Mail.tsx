@@ -23,6 +23,7 @@ import { loadOlderMail, saveOlderMail } from '@/utils/olderMail'
 import type { OlderMail } from '@/utils/olderMail'
 import { loadUnseenMail, saveUnseenMail } from '@/utils/mailUnseen'
 import { suggestUsers } from '@/utils/userSuggestions'
+import { LoadError } from '@/components/LoadError'
 import { LoadNextPage } from '@/components/LoadNextPage'
 import { NodeImage } from '@/components/NodeImage'
 import { NodeLink } from '@/components/NodeLink'
@@ -495,14 +496,7 @@ export function Mail() {
   }
 
   if (error) {
-    return (
-      <div className="error-container">
-        <p className="error-message">{error}</p>
-        <button className="btn-outline" onClick={() => loadData(true)}>
-          Retry
-        </button>
-      </div>
-    )
+    return <LoadError message={error} onRetry={() => loadData(true)} />
   }
 
   if (routeUserId && !/^\d+$/.test(routeUserId)) {

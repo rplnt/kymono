@@ -6,6 +6,7 @@ import type { FilterQuery, MatchOrder } from '@/utils/nodeFilter'
 import { levelUnder } from '@/utils/thread'
 import type { CollapseState } from '@/utils/thread'
 import { Comment } from '@/components/Comment'
+import { LoadError } from '@/components/LoadError'
 
 /** What a filter request came back with */
 export interface FilterOutcome {
@@ -123,14 +124,7 @@ export function FilterResults({
 
       {!outcome && <div className="sp-circle" />}
 
-      {outcome?.error && (
-        <div className="error-container">
-          <p className="error-message">{outcome.error}</p>
-          <button className="btn-outline" onClick={onRetry}>
-            Retry
-          </button>
-        </div>
-      )}
+      {outcome?.error && <LoadError message={outcome.error} onRetry={onRetry} />}
 
       {matches && narrowed.length === 0 && <p className="filter-empty">nothing found</p>}
 

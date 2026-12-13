@@ -12,7 +12,9 @@ import {
 } from '@/utils'
 import { useTitle } from '@/utils/useTitle'
 import { useHistoryState } from '@/utils/useHistoryState'
+import { useLoad } from '@/utils/useLoad'
 import { ContentEditor } from '@/components/ContentEditor'
+import { LoadError } from '@/components/LoadError'
 import { NodeLink } from '@/components/NodeLink'
 
 type Action = 'title' | 'content' | 'bin'
@@ -22,15 +24,16 @@ interface Outcome {
   ok: boolean
 }
 
+/** The configuration form of a node; each node gets a form of its own, with nothing left of another's. */
 export function Configure() {
   const { nodeId } = useParams<{ nodeId: string }>()
+  return <ConfigureNode key={nodeId} nodeId={nodeId ?? ''} />
+}
+
+function ConfigureNode({ nodeId }: { nodeId: string }) {
   const { userId } = useUser()
   const { setCurrentNode, setAnticsrf } = useCurrentNode()
   const navigate = useNavigate()
-  // The node as the server has it; what is typed is kept apart until it is applied
-  const [stored, setStoredState] = useState<NodeConfiguration | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
   // Unsaved text belongs to the history entry, so leaving by accident does not lose it
   const [titleDraft, setTitleDraft] = useHistoryState<string | null>('configure.title', null)
   const [contentDraft, setContentDraft] = useHistoryState<string | null>('configure.content', null)
@@ -38,47 +41,31 @@ export function Configure() {
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [binArmed, setBinArmed] = useState(false)
   const binButtonRef = useRef<HTMLButtonElement>(null)
-  // Identifies the latest load, so that an answer for an earlier one is ignored
-  const loadIdRef = useRef(0)
   const leftRef = useRef(false)
 
-  useTitle(stored ? stripHtml(stored.name) : null)
-
   // The side panel shows the node that is being configured
-  const setStored = useCallback(
-    (configuration: NodeConfiguration | null) => {
-      setStoredState(configuration)
-      setCurrentNode(configuration?.node ?? null)
-      setAnticsrf(configuration?.anticsrf)
+  const showNode = useCallback(
+    (configuration: NodeConfiguration) => {
+      setCurrentNode(configuration.node)
+      setAnticsrf(configuration.anticsrf)
     },
     [setCurrentNode, setAnticsrf]
   )
 
-  const loadData = useCallback(async () => {
-    const loadId = ++loadIdRef.current
-    if (!nodeId) return
-    setStored(null)
-    setLoading(true)
-    setError(null)
-    setBusy(null)
-    setOutcome(null)
-    setBinArmed(false)
-    try {
-      const configuration = await fetchNodeConfiguration(nodeId)
-      if (loadId !== loadIdRef.current) return
-      setStored(configuration)
-    } catch (err) {
-      if (loadId !== loadIdRef.current) return
-      console.error('Failed to load node configuration:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load node')
-    } finally {
-      if (loadId === loadIdRef.current) setLoading(false)
-    }
-  }, [nodeId, setStored])
+  const fetchConfiguration = useCallback(() => fetchNodeConfiguration(nodeId), [nodeId])
+  // The node as the server has it; what is typed is kept apart until it is applied
+  const {
+    data: stored,
+    loading,
+    error,
+    reload,
+    setData: setStored,
+  } = useLoad(fetchConfiguration, {
+    failure: 'Failed to load node configuration',
+    onLoaded: showNode,
+  })
 
-  useEffect(() => {
-    loadData()
-  }, [loadData])
+  useTitle(stored ? stripHtml(stored.name) : null)
 
   useEffect(() => {
     leftRef.current = false
@@ -108,9 +95,8 @@ export function Configure() {
     applied: (before: NodeConfiguration, after: NodeConfiguration) => boolean
   ): Promise<boolean> => {
     if (!stored || busy) return false
-    const loadId = loadIdRef.current
     // The reader may leave, or open another node, before the answer is here
-    const outdated = () => leftRef.current || loadId !== loadIdRef.current
+    const outdated = () => leftRef.current
     setBusy(action)
     setOutcome(null)
     let ok = false
@@ -120,6 +106,7 @@ export function Configure() {
       if (outdated()) return false
       ok = applied(stored, after)
       setStored(after)
+      showNode(after)
     } catch (err) {
       if (outdated()) return false
       console.error('Failed to configure node:', err)
@@ -138,14 +125,7 @@ export function Configure() {
   }
 
   if (error || !stored) {
-    return (
-      <div className="error-container">
-        <p className="error-message">{error ?? 'Node not found'}</p>
-        <button className="btn-outline" onClick={() => loadData()}>
-          Retry
-        </button>
-      </div>
-    )
+    return <LoadError message={error ?? 'Node not found'} onRetry={() => reload()} />
   }
 
   const title = titleDraft ?? stored.name

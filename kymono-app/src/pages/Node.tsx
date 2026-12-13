@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useParams } from 'react-router-dom'
-import type { NodeData, NodeComment, Page } from '@/types'
+import type { NodeComment, Page } from '@/types'
 import { useCurrentNode, useConfigValue, useUser } from '@/contexts'
 import {
   fetchNodeData,
@@ -16,6 +16,7 @@ import { useTitle } from '@/utils/useTitle'
 import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
 import { layoutThread } from '@/utils/thread'
 import { useHistoryState } from '@/utils/useHistoryState'
+import { useLoad } from '@/utils/useLoad'
 import { dropLaterPages, usePagedList } from '@/utils/paging'
 import type { LaterPages } from '@/utils/paging'
 import {
@@ -34,6 +35,7 @@ import { Comment } from '@/components/Comment'
 import { FilterResults } from '@/components/FilterResults'
 import type { FilterOutcome } from '@/components/FilterResults'
 import { getCommentIndent } from '@/components/commentIndent'
+import { LoadError } from '@/components/LoadError'
 import { LoadNextPage } from '@/components/LoadNextPage'
 import { NodeFilterModal } from '@/components/NodeFilterModal'
 import { NodeHeader } from '@/components/NodeHeader'
@@ -63,10 +65,6 @@ interface FilterAnswer {
 export function Node() {
   const { nodeId } = useParams<{ nodeId: string }>()
   const { setCurrentNode, anticsrf, setAnticsrf } = useCurrentNode()
-  const [node, setNode] = useState<NodeData | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [firstChildren, setFirstChildren] = useState<FirstChildren | null>(null)
   // What was revealed and collapsed belongs to the history entry: coming back to the
   // node finds the page as long as it was, so the scroll position still fits.
   const [laterChildren, setLaterChildren] = useHistoryState<LaterPages<NodeComment> | null>(
@@ -105,8 +103,32 @@ export function Node() {
   // The order the matches are shown in, also made here
   const [matchOrder, setMatchOrder] = useHistoryState<MatchOrder>('node.matchOrder', 'thread')
   const scrollToMatchesRef = useRef(false)
-  // Identifies the latest load, so a response that arrives late is ignored
-  const loadIdRef = useRef(0)
+
+  const fetchNode = useCallback(() => fetchNodeData(nodeId ?? ''), [nodeId])
+  // A quiet reload keeps what is on screen (and how far it has been revealed or collapsed)
+  // until the new data arrives
+  const {
+    data: loaded,
+    loading,
+    error,
+    reload,
+  } = useLoad(fetchNode, {
+    failure: 'Failed to load node',
+    onLoaded: ({ node, anticsrf }) => {
+      setCurrentNode(node)
+      setAnticsrf(anticsrf)
+      if (!nodeId) return
+      recordVisit(nodeId, node.name)
+      setStarred(isStarred(nodeId))
+    },
+    // Reloading the node is a visit too: what was new on opening it still is on further pages
+    merge: (shown, next) => ({ ...next, lastVisit: shown.lastVisit }),
+  })
+  const node = loaded?.node ?? null
+  const firstChildren = useMemo<FirstChildren | null>(
+    () => loaded && { ...loaded.children, lastVisit: loaded.lastVisit },
+    [loaded]
+  )
 
   useTitle(node?.name)
 
@@ -127,53 +149,6 @@ export function Node() {
     },
     [setCollapsedComments]
   )
-
-  /**
-   * Load the node. A `refresh` keeps what is on screen (and how far it has been
-   * revealed or collapsed) until the new data arrives; a fresh load starts from a spinner.
-   */
-  const loadData = useCallback(
-    async (refresh = false) => {
-      const loadId = ++loadIdRef.current
-      if (!nodeId) {
-        setError('No node ID provided')
-        setLoading(false)
-        return
-      }
-
-      if (!refresh) {
-        setNode(null)
-        setFirstChildren(null)
-        setLoading(true)
-      }
-      setError(null)
-      try {
-        const response = await fetchNodeData(nodeId)
-        if (loadId !== loadIdRef.current) return
-        setNode(response.node)
-        // Reloading the node is a visit too: what was new on opening it still is on further pages
-        setFirstChildren((prev) => ({
-          ...response.children,
-          lastVisit: refresh && prev ? prev.lastVisit : response.lastVisit,
-        }))
-        setCurrentNode(response.node)
-        setAnticsrf(response.anticsrf)
-        recordVisit(nodeId, response.node.name)
-        setStarred(isStarred(nodeId))
-      } catch (err) {
-        if (loadId !== loadIdRef.current) return
-        console.error('Failed to load node:', err)
-        setError(err instanceof Error ? err.message : 'Failed to load node')
-      } finally {
-        if (loadId === loadIdRef.current) setLoading(false)
-      }
-    },
-    [nodeId, setCurrentNode, setAnticsrf]
-  )
-
-  useEffect(() => {
-    loadData()
-  }, [loadData])
 
   const childPages = usePagedList({
     listKey: nodeId ?? '',
@@ -359,10 +334,10 @@ export function Node() {
   }
 
   const reloadAfterReply = useCallback(async () => {
-    await loadData(true)
+    await reload({ quiet: true })
     // The reply may be a match
     setFilterRun((run) => run + 1)
-  }, [loadData])
+  }, [reload])
 
   if (loading) {
     return (
@@ -373,14 +348,7 @@ export function Node() {
   }
 
   if (error) {
-    return (
-      <div className="error-container">
-        <p className="error-message">{error}</p>
-        <button className="btn-outline" onClick={() => loadData()}>
-          Retry
-        </button>
-      </div>
-    )
+    return <LoadError message={error} onRetry={() => reload()} />
   }
 
   if (!node) {
