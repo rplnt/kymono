@@ -158,9 +158,21 @@ export function filterResults<T extends SearchResult>(results: T[], typed: strin
   const folded = words.map(foldText)
   return results.filter((result) => {
     if (users.length > 0 && !users.includes(foldText(result.owner))) return false
-    const text = foldText(`${result.name}\n${result.owner}\n${result.text}`)
+    const text = filterText(result)
     return folded.every((word) => text.includes(word))
   })
+}
+
+// What a result is filtered by, folded once for all the typing
+const filterTexts = new WeakMap<SearchResult, string>()
+
+function filterText(result: SearchResult): string {
+  let text = filterTexts.get(result)
+  if (text === undefined) {
+    text = foldText(`${result.name}\n${result.owner}\n${result.text}`)
+    filterTexts.set(result, text)
+  }
+  return text
 }
 
 /** The words of the terms, as they are pointed out in the results; a single letter is not */
@@ -236,13 +248,18 @@ export function rememberSearch(
   }
   const key = recentKey(entry)
   const others = loadRecentSearches().filter((r) => r.id !== entry.id && recentKey(r) !== key)
-  localStorage.setItem(RECENT_KEY, JSON.stringify([entry, ...others].slice(0, MAX_RECENT)))
+  saveRecentSearches([entry, ...others].slice(0, MAX_RECENT))
   return entry.id
 }
 
 export function forgetSearch(id: string): void {
-  localStorage.setItem(
-    RECENT_KEY,
-    JSON.stringify(loadRecentSearches().filter((recent) => recent.id !== id))
-  )
+  saveRecentSearches(loadRecentSearches().filter((recent) => recent.id !== id))
+}
+
+function saveRecentSearches(list: RecentSearch[]): void {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list))
+  } catch {
+    // Storage full or unavailable: the search just isn't kept
+  }
 }

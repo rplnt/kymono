@@ -84,9 +84,13 @@ function groupIntoConversations(
     }
   }
 
+  // Each date is read once, not at every comparison of the sorts
+  const times = new Map(messages.map((msg) => [msg, sentAt(msg)]))
+  const time = (msg: MailMessage) => times.get(msg) ?? 0
+
   const conversations: Conversation[] = []
   for (const [otherUserId, msgs] of map) {
-    msgs.sort((a, b) => sentAt(b) - sentAt(a))
+    msgs.sort((a, b) => time(b) - time(a))
     const lastMessage = msgs[0]
     const otherUserName =
       lastMessage.fromId === otherUserId ? lastMessage.fromName : lastMessage.toName
@@ -99,7 +103,7 @@ function groupIntoConversations(
     })
   }
 
-  conversations.sort((a, b) => sentAt(b.lastMessage) - sentAt(a.lastMessage))
+  conversations.sort((a, b) => time(b.lastMessage) - time(a.lastMessage))
 
   return conversations
 }

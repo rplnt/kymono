@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SearchOrder } from '@/types'
 import { CONFIG_PATHS } from '@/config'
@@ -88,6 +88,72 @@ function Ticks({ result, terms }: { result: MixedResult; terms: SearchTerm[] }) 
     </span>
   )
 }
+
+interface ResultRowProps {
+  result: MixedResult
+  /** All the terms: with more than one, the row has a tick for each */
+  terms: SearchTerm[]
+  /** The class that sets the author apart: the reader, or a friend */
+  who: string
+  filterWords: string[]
+  searchWords: string[]
+  fullTimestamps: boolean
+}
+
+/**
+ * One result. Finding the part of its content to show reads all of the content, so a row is
+ * made again only when what it shows changes, not with every letter typed into the search.
+ */
+const ResultRow = memo(function ResultRow({
+  result,
+  terms,
+  who,
+  filterWords,
+  searchWords,
+  fullTimestamps,
+}: ResultRowProps) {
+  const part = snippet(result.text, filterWords.length > 0 ? filterWords : searchWords)
+  return (
+    <li className="search-result">
+      <div className="search-result-head">
+        <div className="search-result-line">
+          <NodeLink id={result.id} className="comment-title search-result-title">
+            <Highlighted
+              text={result.name || `node ${result.id}`}
+              filterWords={filterWords}
+              searchWords={searchWords}
+            />
+          </NodeLink>
+          {result.karma > 0 && <span className="karma-value search-result-k">{result.karma}K</span>}
+          {/* Last in the line, so that the ticks of all the rows line up at the right */}
+          {terms.length > 1 && <Ticks result={result} terms={terms} />}
+        </div>
+        <div className="search-result-meta">
+          <NodeLink id={result.creatorId} className={`comment-author${who}`}>
+            {result.owner || result.creatorId}
+          </NodeLink>
+          <Timestamp
+            createdAt={result.createdAt}
+            updatedAt={result.updatedAt}
+            fullTimestamps={fullTimestamps}
+          />
+          {result.childrenCount > 0 && (
+            <span className="search-result-children">
+              {result.childrenCount} {result.childrenCount === 1 ? 'child' : 'children'}
+            </span>
+          )}
+        </div>
+      </div>
+      {part && (
+        <div className="search-result-snippet">
+          <div className="search-result-snippet-text">
+            <Highlighted text={part} filterWords={filterWords} searchWords={searchWords} />
+          </div>
+        </div>
+      )}
+    </li>
+  )
+})
 
 /**
  * The site's search. Each search is a term; with results shown, another search adds its
@@ -252,14 +318,12 @@ export function Search() {
   )
   const searchWords = useMemo(() => queryWords(terms), [terms])
   const filterWords = useMemo(() => parseResultFilter(filter).words, [filter])
-  const snippetWords = filterWords.length > 0 ? filterWords : searchWords
 
   const loading = terms.some((t) => needsFetch(t) || paging[t.id] === 'loading')
   const failed = terms.filter((t) => t.failed?.order === t.order)
   const unpaged = terms.filter((t) => hasMore(t) && paging[t.id] === 'failed')
   const filtering = filter.trim() !== ''
   const ready = typed.trim().length >= 2
-  const showTicks = terms.length > 1
 
   const recentList = recent.length > 0 && (
     <section className="search-recent" aria-label="Recent searches">
@@ -498,62 +562,23 @@ export function Search() {
             </div>
           ) : (
             <ul className="search-results">
-              {visible.map((result) => {
-                const who =
-                  result.creatorId === userId
-                    ? ' is-self'
-                    : isFriend(result.creatorId)
-                      ? ' is-friend'
-                      : ''
-                const part = snippet(result.text, snippetWords)
-                return (
-                  <li key={result.id} className="search-result">
-                    <div className="search-result-head">
-                      <div className="search-result-line">
-                        <NodeLink id={result.id} className="comment-title search-result-title">
-                          <Highlighted
-                            text={result.name || `node ${result.id}`}
-                            filterWords={filterWords}
-                            searchWords={searchWords}
-                          />
-                        </NodeLink>
-                        {result.karma > 0 && (
-                          <span className="karma-value search-result-k">{result.karma}K</span>
-                        )}
-                        {/* Last in the line, so that the ticks of all the rows line up at the right */}
-                        {showTicks && <Ticks result={result} terms={terms} />}
-                      </div>
-                      <div className="search-result-meta">
-                        <NodeLink id={result.creatorId} className={`comment-author${who}`}>
-                          {result.owner || result.creatorId}
-                        </NodeLink>
-                        <Timestamp
-                          createdAt={result.createdAt}
-                          updatedAt={result.updatedAt}
-                          fullTimestamps={fullTimestamps}
-                        />
-                        {result.childrenCount > 0 && (
-                          <span className="search-result-children">
-                            {result.childrenCount}{' '}
-                            {result.childrenCount === 1 ? 'child' : 'children'}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    {part && (
-                      <div className="search-result-snippet">
-                        <div className="search-result-snippet-text">
-                          <Highlighted
-                            text={part}
-                            filterWords={filterWords}
-                            searchWords={searchWords}
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </li>
-                )
-              })}
+              {visible.map((result) => (
+                <ResultRow
+                  key={result.id}
+                  result={result}
+                  terms={terms}
+                  who={
+                    result.creatorId === userId
+                      ? ' is-self'
+                      : isFriend(result.creatorId)
+                        ? ' is-friend'
+                        : ''
+                  }
+                  filterWords={filterWords}
+                  searchWords={searchWords}
+                  fullTimestamps={fullTimestamps}
+                />
+              ))}
             </ul>
           )}
         </>
