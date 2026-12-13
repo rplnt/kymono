@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { sendMail } from '@/utils'
+import { clearMailDraft, loadMailDraft, saveMailDraft } from '@/utils/mailDrafts'
 
 type SendState = 'idle' | 'sending' | 'sent' | 'error'
 
@@ -9,9 +10,17 @@ interface MailReplyFormProps {
   onSent: () => void
 }
 
-/** Writes a mail to one user. */
+/**
+ * Writes a mail to one user. What is typed and not sent is kept for a while, so that
+ * leaving the conversation by accident does not lose it.
+ */
 export function MailReplyForm({ otherUserId, anticsrf, onSent }: MailReplyFormProps) {
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => loadMailDraft(otherUserId))
+
+  const changeText = (typed: string) => {
+    setText(typed)
+    saveMailDraft(otherUserId, typed)
+  }
   const [sendState, setSendState] = useState<SendState>('idle')
 
   const handleSend = async () => {
@@ -21,6 +30,7 @@ export function MailReplyForm({ otherUserId, anticsrf, onSent }: MailReplyFormPr
       await sendMail(otherUserId, text.trim(), anticsrf)
       setSendState('sent')
       setText('')
+      clearMailDraft(otherUserId)
       onSent()
     } catch (err) {
       console.error('Failed to send mail:', err)
@@ -46,7 +56,7 @@ export function MailReplyForm({ otherUserId, anticsrf, onSent }: MailReplyFormPr
       <textarea
         className="mail-reply-textarea input-surface"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => changeText(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder="Write a message..."
         rows={3}

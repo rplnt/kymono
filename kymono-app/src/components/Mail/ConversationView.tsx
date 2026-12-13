@@ -61,7 +61,13 @@ export function ConversationView({
           ↻
         </button>
       </div>
-      <MailReplyForm otherUserId={otherUserId} anticsrf={anticsrf} onSent={onSent} />
+      {/* A form for each user: what is typed to one is not carried over to another */}
+      <MailReplyForm
+        key={otherUserId}
+        otherUserId={otherUserId}
+        anticsrf={anticsrf}
+        onSent={onSent}
+      />
       {conversation ? (
         <div className="mail-list">
           {conversation.messages.map((msg) => (

@@ -4,7 +4,7 @@ import { deferred, jsonScript, mockBackend } from '@/test/mockBackend'
 import type { MockResponse } from '@/test/mockBackend'
 import { config } from '@/config'
 import { nodeResponse, rawMail } from '@/test/fixtures'
-import { renderApp } from '@/test/render'
+import { navigateTo, renderApp } from '@/test/render'
 
 // The signed-in user is 1000 ("me"); see TEST_USER_ID
 const fromThem = (overrides = {}) =>
@@ -334,6 +334,96 @@ describe('Mail page', () => {
     )
 
     expect(await screen.findByText('hi there')).toBeInTheDocument()
+  })
+
+  describe('an unsent mail', () => {
+    const DRAFTS = 'kymono.mailDrafts'
+    const field = () => screen.findByPlaceholderText('Write a message...')
+    const mail = () => [fromThem({ mail_id: '1' }), fromMe({ mail_id: '2' })]
+
+    it('is there again after leaving the conversation, only for its own user', async () => {
+      mockBackend({ mail: mail() })
+      renderApp('/mail')
+      await userEvent.click(await screen.findByText('alice'))
+      await userEvent.type(await field(), 'unsent to alice')
+      await backToList()
+
+      await userEvent.click(conversation('bob'))
+      expect(await field()).toHaveValue('')
+      await backToList()
+
+      await userEvent.click(conversation('alice'))
+      expect(await field()).toHaveValue('unsent to alice')
+    })
+
+    it('is not carried over to another user when one conversation follows the other', async () => {
+      mockBackend({ mail: mail() })
+      renderApp('/mail/2000')
+      await userEvent.type(await field(), 'unsent to alice')
+
+      navigateTo('/mail/3000')
+      await screen.findByText('bob', { selector: '.conv-header-name' })
+      expect(await field()).toHaveValue('')
+
+      navigateTo('/mail/2000')
+      await screen.findByText('alice', { selector: '.conv-header-name' })
+      expect(await field()).toHaveValue('unsent to alice')
+    })
+
+    it('is there again after the mail was loaded anew', async () => {
+      mockBackend({ mail: mail() })
+      renderApp('/mail/2000')
+      await userEvent.type(await field(), 'unsent to alice')
+
+      await reload()
+
+      expect(await field()).toHaveValue('unsent to alice')
+    })
+
+    it('is gone 15 minutes after it was last typed in', async () => {
+      mockBackend({ mail: mail() })
+      const first = renderApp('/mail/2000')
+      await userEvent.type(await field(), 'unsent to alice')
+      first.unmount()
+
+      const later = Date.now() + 15 * 60 * 1000
+      const now = jest.spyOn(Date, 'now').mockReturnValue(later)
+      renderApp('/mail/2000')
+
+      expect(await field()).toHaveValue('')
+      expect(localStorage.getItem(DRAFTS)).toBeNull()
+      now.mockRestore()
+    })
+
+    it('is forgotten once it is sent', async () => {
+      mockBackend({ mail: mail() })
+      const first = renderApp('/mail/2000')
+      await userEvent.type(await field(), 'hi there')
+      expect(localStorage.getItem(DRAFTS)).toContain('hi there')
+
+      await userEvent.click(screen.getByText('send'))
+      await screen.findByText('sent')
+      expect(localStorage.getItem(DRAFTS)).toBeNull()
+      first.unmount()
+
+      renderApp('/mail/2000')
+      expect(await field()).toHaveValue('')
+    })
+
+    it('is kept when sending it fails', async () => {
+      const backend = mockBackend({ mail: mail() })
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      renderApp('/mail/2000')
+      await userEvent.type(await field(), 'hi there')
+      backend.on('/id/24', () => Promise.reject<MockResponse>(new Error('offline')))
+
+      await userEvent.click(screen.getByText('send'))
+
+      expect(await screen.findByText('err')).toBeInTheDocument()
+      expect(await field()).toHaveValue('hi there')
+      expect(localStorage.getItem(DRAFTS)).toContain('hi there')
+      error.mockRestore()
+    })
   })
 
   it('opens a link to a node inside the app', async () => {
