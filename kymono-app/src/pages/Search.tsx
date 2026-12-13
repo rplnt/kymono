@@ -199,14 +199,14 @@ export function Search() {
       fetchSearch(query, asked)
         .then((page) =>
           settle({
-            fetched: { order: asked, results: page.items, nextOffset: page.nextOffset },
+            fetched: { results: page.items, nextOffset: page.nextOffset },
             failed: undefined,
           })
         )
         .catch((err: unknown) => {
           console.error('Search failed:', err)
           settle({
-            failed: { order: asked, message: err instanceof Error ? err.message : 'Search failed' },
+            failed: { message: err instanceof Error ? err.message : 'Search failed' },
           })
         })
         .finally(() => inFlight.current.delete(key))
@@ -276,7 +276,7 @@ export function Search() {
 
   // A failed term is asked for again; one that found more gets the next page of it
   const tapTerm = (term: SearchTerm) => {
-    if (term.failed?.order === term.order) {
+    if (term.failed) {
       setTerms(terms.map((t) => (t.id === term.id ? { ...t, failed: undefined } : t)))
     } else {
       loadMore(term)
@@ -320,7 +320,7 @@ export function Search() {
   const filterWords = useMemo(() => parseResultFilter(filter).words, [filter])
 
   const loading = terms.some((t) => needsFetch(t) || paging[t.id] === 'loading')
-  const failed = terms.filter((t) => t.failed?.order === t.order)
+  const failed = terms.filter((t) => t.failed)
   const unpaged = terms.filter((t) => hasMore(t) && paging[t.id] === 'failed')
   const filtering = filter.trim() !== ''
   const ready = typed.trim().length >= 2
@@ -402,10 +402,10 @@ export function Search() {
         <div className="search-terms">
           <ul className="search-term-list" aria-label="Searches">
             {terms.map((term) => {
-              const isFailed = term.failed?.order === term.order
+              const isFailed = term.failed !== undefined
               const isLoading = needsFetch(term) || paging[term.id] === 'loading'
               const more = hasMore(term)
-              const count = term.fetched?.order === term.order ? term.fetched.results.length : null
+              const count = term.fetched ? term.fetched.results.length : null
               const orderLabel = TERM_ORDER_LABELS[term.order]
               return (
                 <li

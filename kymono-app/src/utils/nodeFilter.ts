@@ -1,5 +1,6 @@
 import type { NodeComment } from '@/types'
 import { foldText } from './highlight'
+import { foldedText, hasEveryWord } from './textFilter'
 import { USER_TAG as TAG } from './userSuggestions'
 
 /** What a node's children can be filtered by: one thing per request, as the server takes it */
@@ -38,27 +39,20 @@ export function toFilterQuery(input: string): FilterQuery | null {
   return parsed.kind === 'text' || parsed.kind === 'user' ? parsed : null
 }
 
-/** A match of a filter with the text it can be narrowed by, folded once for all the typing */
 /** What a filter request came back with */
 export interface FilterOutcome {
   matches?: NodeComment[]
   error?: string
 }
 
-export interface NarrowEntry {
-  comment: NodeComment
-  text: string
-}
+let template: HTMLTemplateElement | undefined
 
-/** Prepares the matches of a filter for narrowing: by title, by author and by the content as it is read. */
-export function indexForNarrowing(matches: NodeComment[]): NarrowEntry[] {
-  const template = document.createElement('template')
-  return matches.map((comment) => {
-    template.innerHTML = comment.content
-    const content = template.content.textContent ?? ''
-    return { comment, text: foldText(`${comment.name}\n${comment.owner}\n${content}`) }
-  })
-}
+// What a match is narrowed by: its title, its author and its content as it is read
+const narrowText = foldedText((comment: NodeComment) => {
+  template ??= document.createElement('template')
+  template.innerHTML = comment.content
+  return `${comment.name}\n${comment.owner}\n${template.content.textContent ?? ''}`
+})
 
 /** The words typed to narrow by. */
 export function narrowWords(typed: string): string[] {
@@ -66,17 +60,12 @@ export function narrowWords(typed: string): string[] {
 }
 
 /** The matches that have every word typed, each anywhere in them; all of them while nothing is typed. */
-export function narrowMatches(index: NarrowEntry[], typed: string): NodeComment[] {
+export function narrowMatches(matches: NodeComment[], typed: string): NodeComment[] {
   const words = narrowWords(typed).map(foldText)
-  return index
-    .filter((entry) => words.every((word) => entry.text.includes(word)))
-    .map((entry) => entry.comment)
+  if (words.length === 0) return matches
+  return matches.filter((comment) => hasEveryWord(narrowText(comment), words))
 }
 
-/**
- * The orders the matches can be shown in. The first is the one the server gives them in,
- * that of the thread; the others are made here, out of the matches already there.
- */
 export const MATCH_ORDERS = ['thread', 'newest', 'k'] as const
 export type MatchOrder = (typeof MATCH_ORDERS)[number]
 

@@ -7,6 +7,8 @@ import { fetchNodeStats, formatDate, minutesSince } from '@/utils'
 import { useTitle } from '@/utils/useTitle'
 import { useHistoryState } from '@/utils/useHistoryState'
 import { useLoad } from '@/utils/useLoad'
+import { foldText } from '@/utils/highlight'
+import { foldedText } from '@/utils/textFilter'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
 import { BookmarkIcon } from '@/components/BookmarkIcon'
@@ -83,6 +85,9 @@ function sortByLevel(visitors: NodeVisitor[]): NodeVisitor[] {
   )
 }
 
+// A login as it is compared: without regard to case or accents
+const loginText = foldedText((visitor: NodeVisitor) => visitor.login)
+
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 export function Stats() {
@@ -121,11 +126,11 @@ export function Stats() {
 
   const visible = useMemo(() => {
     if (!stats) return []
-    const needle = text.trim().toLowerCase()
+    const needle = foldText(text.trim())
     const matches = stats.visitors.filter(
       (v) =>
         // Part of the login, or the start of the user id
-        (!needle || v.login.toLowerCase().includes(needle) || v.userId.startsWith(needle)) &&
+        (!needle || loginText(v).includes(needle) || v.userId.startsWith(needle)) &&
         (range.minutes === 0 || minutesSince(v.lastVisit) <= range.minutes) &&
         (!flags.includes('friends') || isFriend(v.userId)) &&
         (!flags.includes('booked') || v.booked) &&

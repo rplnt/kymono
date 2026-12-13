@@ -4,13 +4,7 @@ import { fetchFilteredChildren } from './api'
 import { useHistoryState } from './useHistoryState'
 import { dropLaterPages, usePagedList } from './paging'
 import type { LaterPages } from './paging'
-import {
-  indexForNarrowing,
-  narrowMatches,
-  nextMatchOrder,
-  sortMatches,
-  toFilterQuery,
-} from './nodeFilter'
+import { narrowMatches, nextMatchOrder, sortMatches, toFilterQuery } from './nodeFilter'
 import type { FilterOutcome, FilterQuery, MatchOrder } from './nodeFilter'
 
 // How many matches of a filter are shown at a time, where comments are shown progressively
@@ -144,8 +138,7 @@ export function useNodeFilter({
 
   // The matches come a page at a time, as the thread does, and are revealed like it
   const ordered = useMemo(() => sortMatches(matches, order), [matches, order])
-  const narrowIndex = useMemo(() => indexForNarrowing(ordered), [ordered])
-  const narrowed = useMemo(() => narrowMatches(narrowIndex, narrow), [narrowIndex, narrow])
+  const narrowed = useMemo(() => narrowMatches(ordered, narrow), [ordered, narrow])
   const shown = progressive
     ? Math.min(batches * MATCHES_PER_BATCH, narrowed.length)
     : narrowed.length

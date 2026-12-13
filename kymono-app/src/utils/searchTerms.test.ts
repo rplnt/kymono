@@ -38,7 +38,7 @@ const term = (
   id,
   query,
   order,
-  fetched: { order, results: ids.map((i) => result(i)), nextOffset },
+  fetched: { results: ids.map((i) => result(i)), nextOffset },
 })
 
 describe('mixing the results of several searches', () => {
@@ -62,21 +62,20 @@ describe('mixing the results of several searches', () => {
 })
 
 describe('the terms', () => {
-  it('are asked for until the server has answered for their order', () => {
+  it('are asked for until the server has answered', () => {
     const t = term('a', 'linux', ['1'], 'k')
+    const waiting: SearchTerm = { id: 'b', query: 'kava', order: 'k' }
     expect(needsFetch(t)).toBe(false)
-    expect(needsFetch({ ...t, order: 'node_created' })).toBe(true)
+    expect(needsFetch(waiting)).toBe(true)
     expect(needsFetch({ ...t, fetched: { ...t.fetched!, stale: true } })).toBe(true)
     // Not again by themselves after failing, until tried again
-    expect(needsFetch({ ...t, order: 'default', failed: { order: 'default', message: 'x' } })).toBe(
-      false
-    )
+    expect(needsFetch({ ...waiting, failed: { message: 'x' } })).toBe(false)
+    expect(needsFetch({ ...t, failed: { message: 'x' } })).toBe(false)
   })
 
-  it('tell whether the server may have more, for the order they are in', () => {
+  it('tell whether the server may have more', () => {
     const t = term('a', 'x', ['1', '2'], 'default', 2)
     expect(hasMore(t)).toBe(true)
-    expect(hasMore({ ...t, order: 'k' })).toBe(false)
     expect(hasMore(term('a', 'x', ['1']))).toBe(false)
     expect(hasMore({ id: 'a', query: 'x', order: 'k' })).toBe(false)
   })

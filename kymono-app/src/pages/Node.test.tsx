@@ -226,6 +226,28 @@ describe('Node page', () => {
     expect(await screen.findByRole('heading', { name: 'Target' })).toBeInTheDocument()
   })
 
+  it('filters a list of children by name, without regard to case or accents', async () => {
+    mockBackend({
+      nodes: {
+        '500': nodeResponse(
+          { node_name: 'A shelf', template_id: '2' },
+          ['Čaj a káva', 'caje', 'Pivo'].map((node_name) => ({ node_name }))
+        ),
+      },
+    })
+    renderApp('/id/500')
+    await screen.findByText('Pivo')
+    const listed = () =>
+      Array.from(document.querySelectorAll('.node-child-name')).map((a) => a.textContent)
+
+    await userEvent.type(screen.getByPlaceholderText('Filter...'), 'CAJ ')
+    expect(listed()).toEqual(['Čaj a káva', 'caje'])
+
+    await userEvent.clear(screen.getByPlaceholderText('Filter...'))
+    await userEvent.type(screen.getByPlaceholderText('Filter...'), 'káv')
+    expect(listed()).toEqual(['Čaj a káva'])
+  })
+
   it('keeps the thread on screen while it reloads after a reply', async () => {
     const backend = mockBackend({ nodes: { '500': forum() } })
     renderApp('/id/500')

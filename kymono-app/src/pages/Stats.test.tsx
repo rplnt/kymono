@@ -132,6 +132,21 @@ describe('Stats page', () => {
     expect(screen.getByText('1 of 3 users')).toBeInTheDocument()
   })
 
+  it('filters by name without regard to accents', async () => {
+    await openStats([
+      rawVisitor({ userId: '2001', login: 'Čučoriedka', lastVisit: minutesAgo(1) }),
+      rawVisitor({ userId: '2002', login: 'cucak', lastVisit: minutesAgo(2) }),
+      rawVisitor({ userId: '2003', login: 'bob', lastVisit: minutesAgo(3) }),
+    ])
+
+    await userEvent.type(screen.getByLabelText('Filter users'), 'cuc')
+    expect(logins()).toEqual(['Čučoriedka', 'cucak'])
+
+    await userEvent.clear(screen.getByLabelText('Filter users'))
+    await userEvent.type(screen.getByLabelText('Filter users'), 'ČUČ')
+    expect(logins()).toEqual(['Čučoriedka', 'cucak'])
+  })
+
   it('filters by user id as it is typed', async () => {
     await openStats()
     const field = screen.getByLabelText('Filter users')

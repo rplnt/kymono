@@ -1,6 +1,5 @@
 import { rawChild } from '@/test/fixtures'
 import {
-  indexForNarrowing,
   narrowMatches,
   narrowWords,
   nextMatchOrder,
@@ -51,8 +50,7 @@ describe('narrowMatches', () => {
       login: 'Zuzka2',
     },
   ].map((child) => parseChildJson(rawChild(child)))
-  const index = indexForNarrowing(matches)
-  const ids = (typed: string) => narrowMatches(index, typed).map((c) => c.id)
+  const ids = (typed: string) => narrowMatches(matches, typed).map((c) => c.id)
 
   it('keeps every match while nothing is typed', () => {
     expect(ids('')).toEqual(['1', '2', '3'])

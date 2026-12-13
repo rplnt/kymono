@@ -1,5 +1,6 @@
 import type { SearchOrder, SearchResult } from '@/types'
 import { foldText, splitMatches } from './highlight'
+import { foldedText, hasEveryWord } from './textFilter'
 
 /** The orders in the order the site's form offers them */
 export const SEARCH_ORDERS: readonly SearchOrder[] = ['default', 'k', 'node_views', 'node_created']
@@ -31,22 +32,21 @@ export interface SearchTerm {
   id: string
   query: string
   order: SearchOrder
-  /** What the server gave, one page after another, for the order it was asked in */
+  /** What the server gave, one page after another */
   fetched?: {
-    order: SearchOrder
     results: SearchResult[]
     /** Where the next page starts; null when all of them are here */
     nextOffset: number | null
     stale?: boolean
   }
-  /** Why asking for an order failed */
-  failed?: { order: SearchOrder; message: string }
+  /** Why asking for it failed */
+  failed?: { message: string }
 }
 
-/** A term the server is to be asked for: its order has not been given yet, or should be again. */
+/** A term the server is to be asked for: it has not answered yet, or should again. */
 export function needsFetch(term: SearchTerm): boolean {
-  if (term.failed?.order === term.order) return false
-  return term.fetched?.order !== term.order || term.fetched.stale === true
+  if (term.failed) return false
+  return !term.fetched || term.fetched.stale === true
 }
 
 /** The terms without what they found: they are asked for again, from their first page. */
@@ -57,7 +57,7 @@ export function dropResults(terms: SearchTerm[]): SearchTerm[] {
 
 /** The server may have found more than it gave so far: its last page was a full one. */
 export function hasMore(term: SearchTerm): boolean {
-  return term.fetched?.order === term.order && term.fetched.nextOffset !== null
+  return term.fetched !== undefined && term.fetched.nextOffset !== null
 }
 
 export const sameQuery = (a: string, b: string) => foldText(a.trim()) === foldText(b.trim())
@@ -158,22 +158,14 @@ export function filterResults<T extends SearchResult>(results: T[], typed: strin
   const folded = words.map(foldText)
   return results.filter((result) => {
     if (users.length > 0 && !users.includes(foldText(result.owner))) return false
-    const text = filterText(result)
-    return folded.every((word) => text.includes(word))
+    return hasEveryWord(filterText(result), folded)
   })
 }
 
-// What a result is filtered by, folded once for all the typing
-const filterTexts = new WeakMap<SearchResult, string>()
-
-function filterText(result: SearchResult): string {
-  let text = filterTexts.get(result)
-  if (text === undefined) {
-    text = foldText(`${result.name}\n${result.owner}\n${result.text}`)
-    filterTexts.set(result, text)
-  }
-  return text
-}
+// What a result is filtered by
+const filterText = foldedText(
+  (result: SearchResult) => `${result.name}\n${result.owner}\n${result.text}`
+)
 
 /** The words of the terms, as they are pointed out in the results; a single letter is not */
 export function queryWords(terms: readonly SearchTerm[]): string[] {

@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react'
 import type { NodeComment } from '@/types'
+import { foldText } from '@/utils/highlight'
+import { foldedText } from '@/utils/textFilter'
 import { NodeLink } from '@/components/NodeLink'
+
+// A name as it is compared: without regard to case or accents
+const nameText = foldedText((child: NodeComment) => child.name)
 
 interface ChildListProps {
   /** In the server's order, by kind and then by name, so that a further page goes under these */
@@ -12,8 +17,8 @@ export function ChildList({ items }: ChildListProps) {
   const [filter, setFilter] = useState('')
 
   const filtered = useMemo(() => {
-    const needle = filter.toLowerCase()
-    return needle ? items.filter((c) => c.name.toLowerCase().includes(needle)) : items
+    const needle = foldText(filter.trim())
+    return needle ? items.filter((child) => nameText(child).includes(needle)) : items
   }, [items, filter])
 
   return (
