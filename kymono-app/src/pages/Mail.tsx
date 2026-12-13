@@ -91,8 +91,12 @@ export function Mail() {
   // A mail template that predates paging gives the latest mail only
   const moreOnSite = !mail.paged && (
     <div className="mail-more">
-      <a href={`${config.externalBase}/id/24`} target="_blank" rel="noopener noreferrer">
-        more in /id/24
+      <a
+        href={`${config.externalBase}/id/${config.mailNodeId}`}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        more in /id/{config.mailNodeId}
       </a>
     </div>
   )
