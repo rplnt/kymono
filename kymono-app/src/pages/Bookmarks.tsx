@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { NodeLink } from '@/components/NodeLink'
 import type { BookmarkCategory, Bookmark } from '@/types'
@@ -7,8 +7,11 @@ import { fetchBookmarksData, buildSearchIndex, searchIndex, minutesSince } from 
 import { useConfigValue } from '@/contexts'
 import { useTitle } from '@/utils/useTitle'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
+import { useLoad } from '@/utils/useLoad'
+import { LoadError } from '@/components/LoadError'
 
 const STORAGE_KEY = 'kymono.bookmarks.filters'
+const NO_CATEGORIES: BookmarkCategory[] = []
 
 interface BookmarkFilters {
   showNewOnly: boolean
@@ -44,32 +47,16 @@ export function Bookmarks() {
   useTitle('Bookmarks')
   const navigate = useNavigate()
   const [includeDescendants] = useConfigValue(CONFIG_PATHS.INCLUDE_DESCENDANTS)
-  const [categories, setCategories] = useState<BookmarkCategory[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const { data, loading, error, reload } = useLoad(fetchBookmarksData, {
+    failure: 'Failed to load bookmarks',
+  })
+  const categories = data ?? NO_CATEGORIES
   const [filterText, setFilterText] = useState('')
   const [filters, setFilters] = useState(loadFilters)
   const { showNewOnly, timeRangeIndex } = filters
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set())
 
-  const loadData = useCallback(async (force = false) => {
-    setLoading(true)
-    setError(null)
-    try {
-      setCategories(await fetchBookmarksData(force))
-    } catch (err) {
-      console.error('Failed to load bookmarks:', err)
-      setError('Failed to load bookmarks')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  usePullToRefresh(() => loadData(true))
-
-  useEffect(() => {
-    loadData()
-  }, [loadData])
+  usePullToRefresh(() => reload({ force: true }))
 
   const index = useMemo(
     () =>
@@ -173,14 +160,7 @@ export function Bookmarks() {
   }
 
   if (error) {
-    return (
-      <div className="error-container">
-        <p className="error-message">{error}</p>
-        <button className="btn-outline" onClick={() => loadData(true)}>
-          Retry
-        </button>
-      </div>
-    )
+    return <LoadError message="Failed to load bookmarks" onRetry={() => reload({ force: true })} />
   }
 
   return (

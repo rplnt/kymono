@@ -20,7 +20,8 @@ function findMatches(text: string, terms: readonly string[]): [number, number][]
   const to: number[] = []
   let at = 0
   for (const char of text) {
-    const foldedChar = foldText(char)
+    // Plain letters, most of any text, fold to their lower case without the cost of the rest
+    const foldedChar = char < '\u0080' ? char.toLowerCase() : foldText(char)
     for (let i = 0; i < foldedChar.length; i++) {
       from.push(at)
       to.push(at + char.length)

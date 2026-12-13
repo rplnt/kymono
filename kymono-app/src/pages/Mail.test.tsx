@@ -4,7 +4,7 @@ import { deferred, jsonScript, mockBackend } from '@/test/mockBackend'
 import type { MockResponse } from '@/test/mockBackend'
 import { config } from '@/config'
 import { nodeResponse, rawMail } from '@/test/fixtures'
-import { renderApp } from '@/test/render'
+import { navigateTo, renderApp } from '@/test/render'
 
 // The signed-in user is 1000 ("me"); see TEST_USER_ID
 const fromThem = (overrides = {}) =>
@@ -31,7 +31,11 @@ const conversation = (name: string) => screen.getByText(name).closest('.conv-ent
 
 // Showing the site's mail node is what makes the server mark mail read
 const MAIL_NODE_PAGE = `/id/${config.mailNodeId}/${config.templates.mail}`
-const backToList = () => userEvent.click(document.querySelector('.conv-back') as HTMLElement)
+const backToList = async () => {
+  await userEvent.click(document.querySelector('.back-arrow') as HTMLElement)
+  await waitFor(() => expect(window.location.hash).toBe('#/mail'))
+  await screen.findByText('new mail')
+}
 const reload = () => userEvent.click(screen.getByTitle('Reload'))
 
 describe('Mail page', () => {
@@ -50,6 +54,52 @@ describe('Mail page', () => {
     expect(names).toEqual(['bob', 'alice'])
     expect(within(conversation('alice')).getByText(/alice: newer/)).toBeInTheDocument()
     expect(within(conversation('bob')).getByText(/you: to bob/)).toBeInTheDocument()
+  })
+
+  describe('history', () => {
+    const openFromHome = async () => {
+      const backend = mockBackend({ mail: [fromThem({ mail_text: 'hello' })] })
+      renderApp('/home')
+      await userEvent.click(await screen.findByTitle('Mail'))
+      await userEvent.click(await screen.findByText('alice'))
+      await screen.findByPlaceholderText('Write a message...')
+      expect(window.location.hash).toBe('#/mail/2000')
+      return backend
+    }
+    const goBack = () => act(() => window.history.back())
+
+    it('goes back from a conversation to the list, then to the page before', async () => {
+      const backend = await openFromHome()
+
+      goBack()
+      expect(await screen.findByText('new mail')).toBeInTheDocument()
+      expect(window.location.hash).toBe('#/mail')
+      expect(backend.gets(`${config.base}${config.templates.mail}`)).toHaveLength(1)
+
+      goBack()
+      await waitFor(() => expect(window.location.hash).toBe('#/home'))
+    })
+
+    it('does not reopen the conversation on the way back after the arrow', async () => {
+      await openFromHome()
+      await backToList()
+
+      goBack()
+      await waitFor(() => expect(window.location.hash).toBe('#/home'))
+    })
+
+    it('goes back to the list from a conversation started by the search', async () => {
+      mockBackend({ mail: [fromThem()] })
+      renderApp('/mail')
+      await userEvent.click(await screen.findByText('new mail'))
+      await userEvent.type(document.querySelector('.new-conv-input') as HTMLElement, '3000{Enter}')
+      await screen.findByPlaceholderText('Write a message...')
+      expect(window.location.hash).toBe('#/mail/3000')
+
+      goBack()
+      expect(await screen.findByText('new mail')).toBeInTheDocument()
+      expect(window.location.hash).toBe('#/mail')
+    })
   })
 
   it('marks only unread incoming mail as NEW', async () => {
@@ -204,6 +254,41 @@ describe('Mail page', () => {
     error.mockRestore()
   })
 
+  it('does not take mail for unread again that was asked for before it was read', async () => {
+    const mailPath = `${config.base}${config.templates.mail}`
+    const unreadMail = [
+      fromThem({ mail_id: '1', mail_text: 'from alice', mail_read: 'no' }),
+      fromMe({ mail_id: '2', mail_text: 'to bob' }),
+    ]
+    const backend = mockBackend({ mail: unreadMail.map((m) => ({ ...m })) })
+    renderApp('/mail')
+    await userEvent.click(await screen.findByText('bob'))
+
+    // Sending loads the mail again, and this time the answer is slow
+    const slow = deferred<MockResponse>()
+    backend.on(mailPath, () => slow.promise)
+    await userEvent.type(await screen.findByPlaceholderText('Write a message...'), 'hi')
+    await userEvent.click(screen.getByText('send'))
+    await waitFor(() => expect(backend.gets(mailPath)).toHaveLength(2))
+
+    await backToList()
+    await userEvent.click(conversation('alice'))
+    await waitFor(() => expect(backend.gets(MAIL_NODE_PAGE)).toHaveLength(1))
+    await backToList()
+    await waitFor(() =>
+      expect(within(conversation('alice')).queryByText('NEW')).not.toBeInTheDocument()
+    )
+
+    await act(async () => {
+      slow.resolve({
+        body:
+          jsonScript('kymono.mail', unreadMail) + jsonScript('kymono.anticsrf', 'test-anticsrf'),
+      })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(within(conversation('alice')).queryByText('NEW')).not.toBeInTheDocument()
+  })
+
   it('sends a reply with the CSRF token and reloads', async () => {
     const backend = mockBackend({ mail: [fromThem()] })
     renderApp('/mail/2000')
@@ -249,6 +334,96 @@ describe('Mail page', () => {
     )
 
     expect(await screen.findByText('hi there')).toBeInTheDocument()
+  })
+
+  describe('an unsent mail', () => {
+    const DRAFTS = 'kymono.mailDrafts'
+    const field = () => screen.findByPlaceholderText('Write a message...')
+    const mail = () => [fromThem({ mail_id: '1' }), fromMe({ mail_id: '2' })]
+
+    it('is there again after leaving the conversation, only for its own user', async () => {
+      mockBackend({ mail: mail() })
+      renderApp('/mail')
+      await userEvent.click(await screen.findByText('alice'))
+      await userEvent.type(await field(), 'unsent to alice')
+      await backToList()
+
+      await userEvent.click(conversation('bob'))
+      expect(await field()).toHaveValue('')
+      await backToList()
+
+      await userEvent.click(conversation('alice'))
+      expect(await field()).toHaveValue('unsent to alice')
+    })
+
+    it('is not carried over to another user when one conversation follows the other', async () => {
+      mockBackend({ mail: mail() })
+      renderApp('/mail/2000')
+      await userEvent.type(await field(), 'unsent to alice')
+
+      navigateTo('/mail/3000')
+      await screen.findByText('bob', { selector: '.conv-header-name' })
+      expect(await field()).toHaveValue('')
+
+      navigateTo('/mail/2000')
+      await screen.findByText('alice', { selector: '.conv-header-name' })
+      expect(await field()).toHaveValue('unsent to alice')
+    })
+
+    it('is there again after the mail was loaded anew', async () => {
+      mockBackend({ mail: mail() })
+      renderApp('/mail/2000')
+      await userEvent.type(await field(), 'unsent to alice')
+
+      await reload()
+
+      expect(await field()).toHaveValue('unsent to alice')
+    })
+
+    it('is gone 15 minutes after it was last typed in', async () => {
+      mockBackend({ mail: mail() })
+      const first = renderApp('/mail/2000')
+      await userEvent.type(await field(), 'unsent to alice')
+      first.unmount()
+
+      const later = Date.now() + 15 * 60 * 1000
+      const now = jest.spyOn(Date, 'now').mockReturnValue(later)
+      renderApp('/mail/2000')
+
+      expect(await field()).toHaveValue('')
+      expect(localStorage.getItem(DRAFTS)).toBeNull()
+      now.mockRestore()
+    })
+
+    it('is forgotten once it is sent', async () => {
+      mockBackend({ mail: mail() })
+      const first = renderApp('/mail/2000')
+      await userEvent.type(await field(), 'hi there')
+      expect(localStorage.getItem(DRAFTS)).toContain('hi there')
+
+      await userEvent.click(screen.getByText('send'))
+      await screen.findByText('sent')
+      expect(localStorage.getItem(DRAFTS)).toBeNull()
+      first.unmount()
+
+      renderApp('/mail/2000')
+      expect(await field()).toHaveValue('')
+    })
+
+    it('is kept when sending it fails', async () => {
+      const backend = mockBackend({ mail: mail() })
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      renderApp('/mail/2000')
+      await userEvent.type(await field(), 'hi there')
+      backend.on('/id/24', () => Promise.reject<MockResponse>(new Error('offline')))
+
+      await userEvent.click(screen.getByText('send'))
+
+      expect(await screen.findByText('err')).toBeInTheDocument()
+      expect(await field()).toHaveValue('hi there')
+      expect(localStorage.getItem(DRAFTS)).toContain('hi there')
+      error.mockRestore()
+    })
   })
 
   it('opens a link to a node inside the app', async () => {

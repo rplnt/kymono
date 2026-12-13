@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { SettingTemplate, SettingOption, ConfigJson } from '@/types'
 import { useConfig } from '@/contexts'
 import { CONFIG_PATHS, CONFIG_DEFAULTS } from '@/config'
+import { useInstall } from '@/utils/installPrompt'
 import { useTitle } from '@/utils/useTitle'
 import { useOrderedModules } from './useOrderedModules'
 
@@ -364,10 +365,27 @@ function ResetConfigButton() {
   )
 }
 
+/** Only where the browser can install the app and has not yet */
+function InstallSection() {
+  const install = useInstall()
+  if (!install) return null
+  return (
+    <div className="setting-section">
+      <div className="setting-row">
+        <div className="setting-description">Install KyMoNo as an app on this device</div>
+        <button className="btn-outline" onClick={install}>
+          install
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function Settings() {
   useTitle('Settings')
   return (
     <div>
+      <InstallSection />
       {settingsConfig.template.map((section) => (
         <SettingSection key={section.name} section={section} />
       ))}

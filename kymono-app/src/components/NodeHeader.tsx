@@ -1,13 +1,12 @@
 import type { NodeData } from '@/types'
-import { useCurrentNode, useConfigValue, useFriends, useUser } from '@/contexts'
+import { useCurrentNode, useConfigValue } from '@/contexts'
 import { useContentLinks } from '@/utils/useContentLinks'
 import { useGiveK } from '@/utils/useGiveK'
 import { config, CONFIG_PATHS } from '@/config'
-import { UserAvatar } from '@/components/Avatar'
+import { CommentBody, CommentHeader } from '@/components/CommentParts'
 import { ExternalLinkIcon } from '@/components/ExternalLinkIcon'
 import { GiveKButton } from '@/components/GiveK'
 import { NodeLink } from '@/components/NodeLink'
-import { Timestamp } from '@/components/Timestamp'
 
 interface NodeHeaderProps {
   node: NodeData
@@ -34,16 +33,12 @@ export function NodeHeader({
   onOpenFilter,
   filtered = false,
 }: NodeHeaderProps) {
-  const { userId } = useUser()
-  const { isFriend } = useFriends()
   const { anticsrf } = useCurrentNode()
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
   const k = useGiveK(node.id, anticsrf)
   const handleContentClick = useContentLinks()
 
   const displayKarma = node.karma + k.given
-  const authorClass =
-    node.creatorId === userId ? ' is-self' : isFriend(node.creatorId) ? ' is-friend' : ''
 
   const externalLink = (
     <a
@@ -106,41 +101,18 @@ export function NodeHeader({
       {node.templateId === '4' ? (
         /* Submission: render like a comment */
         <div className={`comment node-as-comment${contentCollapsed ? ' collapsed' : ''}`}>
-          <div className="comment-header" onClick={onToggleContentCollapsed}>
-            <UserAvatar userId={node.creatorId} imageUrl={node.creatorImageUrl} />
-            <div className="comment-meta">
-              <div className="comment-meta-line">
-                <NodeLink
-                  id={node.creatorId}
-                  className={`comment-author${authorClass}`}
-                  onClick={stopPropagation}
-                >
-                  {node.owner}
-                </NodeLink>
-                <Timestamp
-                  createdAt={node.createdAt}
-                  updatedAt={node.updatedAt}
-                  fullTimestamps={fullTimestamps}
-                />
-                {displayKarma >= 1 && (
-                  <span className="comment-karma karma-value">{displayKarma}K</span>
-                )}
-              </div>
-              <div className="comment-meta-line">
-                <span className="comment-title">{node.name || `node ${node.id}`}</span>
-              </div>
+          <CommentHeader
+            node={node}
+            karma={displayKarma}
+            fullTimestamps={fullTimestamps}
+            onClick={onToggleContentCollapsed}
+            aside={externalLink}
+          >
+            <div className="comment-meta-line">
+              <span className="comment-title">{node.name || `node ${node.id}`}</span>
             </div>
-            {externalLink}
-          </div>
-          {!contentCollapsed && (
-            <div className="comment-body">
-              <div
-                className="comment-content"
-                dangerouslySetInnerHTML={{ __html: node.content }}
-                onClick={handleContentClick}
-              />
-            </div>
-          )}
+          </CommentHeader>
+          {!contentCollapsed && <CommentBody html={node.content} />}
           {kWrap}
         </div>
       ) : (

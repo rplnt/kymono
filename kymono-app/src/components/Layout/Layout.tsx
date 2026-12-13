@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { Menu } from './Menu'
 import { SidePanel } from './SidePanel'
 import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
 import type { ImageTapMode, PageWidth } from '@/config'
-import { startMailChecker, startRepliesChecker } from '@/utils'
+import { startMailChecker, startRepliesChecker, watchNewReplies } from '@/utils'
+import { isNodePath } from '@/utils/nodePath'
 import { setTitleMailCount } from '@/utils/useTitle'
 import { useScrollRestoration } from '@/utils/useScrollRestoration'
 import { useImageTap } from '@/components/ImageViewer/useImageTap'
@@ -15,6 +16,7 @@ export function Layout() {
   const [sidePanelOpen, setSidePanelOpen] = useState(false)
   const [mailCount, setMailCount] = useState(0)
   const [repliesCount, setRepliesCount] = useState(0)
+  const onNodePage = isNodePath(useLocation().pathname)
 
   // Get font size from config - reactively updates when changed in settings
   const [fontSizeValue] = useConfigValue<string>(CONFIG_PATHS.FONT_SIZE)
@@ -58,10 +60,12 @@ export function Layout() {
     }
   }, [])
 
-  // Start replies checker
-  useEffect(() => {
-    return startRepliesChecker(setRepliesCount)
-  }, [])
+  // The count of new replies, however it is learned
+  useEffect(() => watchNewReplies(setRepliesCount), [])
+
+  // A check of the replies shows the app's own node, which would move the reader off the
+  // node they are on: on a page about a node the requests for the node ask instead
+  useEffect(() => (onNodePage ? undefined : startRepliesChecker()), [onNodePage])
 
   return (
     <div

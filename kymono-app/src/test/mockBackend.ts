@@ -57,6 +57,8 @@ export interface RecordedRequest {
   path: string
   /** Form fields of a POST body (empty for GET). */
   form: Record<string, string>
+  /** What follows the "?" of the address. */
+  query: Record<string, string>
 }
 
 export interface MockResponse {
@@ -297,6 +299,15 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
   const base = config.base // '/id/<app node>/'
   const anticsrf = jsonScript('kymono.anticsrf', TEST_ANTICSRF)
 
+  // What templates/node.*.tpl adds to a page asked for with ?replies=1
+  const replyTimes = (req: RecordedRequest) =>
+    req.query.replies
+      ? jsonScript(
+          'kymono.replyTimes',
+          data.replies.map((reply) => reply.node_created)
+        )
+      : ''
+
   const defaultResponse = (req: RecordedRequest): MockResponse => {
     const { method, path } = req
 
@@ -347,11 +358,11 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
       if (method === 'POST' && req.form.template_event === 'filter_by') {
         if (!node) return { body: NO_PERMISSION_PAGE }
         const children = filterChildren(node.children, req.form)
-        return { body: nodePage(node, children, req.form) }
+        return { body: nodePage(node, children, req.form) + replyTimes(req) }
       }
       if (method === 'POST' && nodeMatch[2] === t.node && !req.form.event) {
         if (!node) return { body: NO_PERMISSION_PAGE }
-        return { body: nodePage(node, node.children, req.form) }
+        return { body: nodePage(node, node.children, req.form) + replyTimes(req) }
       }
       if (method === 'POST') {
         // Configuring a node is stored, so that reading it back shows the change.
@@ -367,7 +378,7 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
         const visitors = data.visitors[nodeMatch[1]] ?? []
         return { body: jsonScript('kymono.stats', statsPage(node, visitors)) }
       }
-      return { body: nodePage(node, node.children, req.form) }
+      return { body: nodePage(node, node.children, req.form) + replyTimes(req) }
     }
 
     return { status: 404 }
@@ -385,6 +396,7 @@ export function mockBackend(initial: Partial<BackendData> = {}): MockBackend {
       method: (init?.method ?? 'GET').toUpperCase(),
       path: url.pathname,
       form,
+      query: Object.fromEntries(url.searchParams),
     }
     requests.push(req)
 

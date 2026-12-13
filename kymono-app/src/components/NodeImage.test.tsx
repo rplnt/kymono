@@ -31,4 +31,19 @@ describe('NodeImage', () => {
     rerender(<NodeImage src={B} />)
     expect(image()).toHaveAttribute('src', B)
   })
+
+  it('does not ask again for a picture that did not load somewhere else', () => {
+    const first = render(<NodeImage src={A} />)
+    fireEvent.error(image())
+    first.unmount()
+
+    render(
+      <>
+        <NodeImage src={A} />
+        <NodeImage src={B} />
+      </>
+    )
+    const shown = Array.from(document.querySelectorAll('img')).map((img) => img.getAttribute('src'))
+    expect(shown).toEqual([PLACEHOLDER_IMAGE_URL, B])
+  })
 })

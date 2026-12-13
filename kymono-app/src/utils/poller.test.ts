@@ -31,6 +31,37 @@ describe('startPoller', () => {
     stop()
   })
 
+  it('waits with the first run when told to, and keeps the interval from then on', async () => {
+    const check = jest.fn().mockResolvedValue(undefined)
+    const stop = startPoller(check, 1000, 400)
+    await flush()
+    expect(check).not.toHaveBeenCalled()
+
+    jest.advanceTimersByTime(400)
+    await flush()
+    expect(check).toHaveBeenCalledTimes(1)
+
+    jest.advanceTimersByTime(1000)
+    await flush()
+    expect(check).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
+  it('makes a delayed first run as soon as the tab is visible again if it is overdue', async () => {
+    const check = jest.fn().mockResolvedValue(undefined)
+    const stop = startPoller(check, 1000, 400)
+
+    setHidden(true)
+    jest.advanceTimersByTime(5000)
+    await flush()
+    expect(check).not.toHaveBeenCalled()
+
+    setHidden(false)
+    await flush()
+    expect(check).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
   it('keeps polling after a failed check', async () => {
     const check = jest.fn().mockRejectedValue(new Error('offline'))
     const stop = startPoller(check, 1000)

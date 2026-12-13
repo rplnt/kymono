@@ -6,6 +6,7 @@ import { config } from '@/config'
 import { nodeResponse, rawSearchResult } from '@/test/fixtures'
 import { renderApp } from '@/test/render'
 import { writeHistoryState } from '@/utils/historyStateStore'
+import * as searchTerms from '@/utils/searchTerms'
 
 const searchPath = `/id/${config.searchNodeId}/${config.templates.search}`
 
@@ -405,5 +406,21 @@ describe('search page', () => {
     await waitFor(() => expect(terms()).toEqual(['linuxviews 2+']))
     expect(titles()).toHaveLength(2)
     expect(backend.posts(searchPath)).toHaveLength(3)
+  })
+
+  it('does not read the results again while another search is typed', async () => {
+    openSearch()
+    await search('linux')
+    const snippet = jest.spyOn(searchTerms, 'snippet')
+
+    await userEvent.type(field(), 'kava')
+    expect(snippet).not.toHaveBeenCalled()
+
+    // What the rows show did change: each is read once more
+    await userEvent.click(screen.getByRole('button', { name: 'filter results' }))
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Filter results' }), 'k')
+    expect(titles()).toHaveLength(3)
+    expect(snippet).toHaveBeenCalledTimes(3)
+    snippet.mockRestore()
   })
 })

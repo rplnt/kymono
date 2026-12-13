@@ -1,17 +1,22 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
-import type { NodeStats, NodeVisitor } from '@/types'
+import type { NodeVisitor } from '@/types'
 import { CONFIG_PATHS, TIME_RANGES } from '@/config'
 import { useConfigValue, useCurrentNode, useFriends, useUser } from '@/contexts'
 import { fetchNodeStats, formatDate, minutesSince } from '@/utils'
 import { useTitle } from '@/utils/useTitle'
 import { useHistoryState } from '@/utils/useHistoryState'
+import { useLoad } from '@/utils/useLoad'
+import { foldText } from '@/utils/highlight'
+import { foldedText } from '@/utils/textFilter'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import { useProgressiveReveal } from '@/utils/useProgressiveReveal'
 import { BookmarkIcon } from '@/components/BookmarkIcon'
 import { LevelIcon } from '@/components/LevelIcon'
+import { LoadError } from '@/components/LoadError'
 import { NodeImage } from '@/components/NodeImage'
 import { NodeLink } from '@/components/NodeLink'
+import { NodeTitle } from '@/components/NodeTitle'
 import { Timestamp } from '@/components/Timestamp'
 
 type SortKey = 'lastVisit' | 'visits' | 'unread' | 'login'
@@ -80,6 +85,9 @@ function sortByLevel(visitors: NodeVisitor[]): NodeVisitor[] {
   )
 }
 
+// A login as it is compared: without regard to case or accents
+const loginText = foldedText((visitor: NodeVisitor) => visitor.login)
+
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 export function Stats() {
@@ -88,9 +96,6 @@ export function Stats() {
   const { isFriend } = useFriends()
   const { setCurrentNode } = useCurrentNode()
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
-  const [stats, setStats] = useState<NodeStats | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
   const [text, setText] = useHistoryState('stats.text', '')
   const [sort, setSort] = useHistoryState<Sort>('stats.sort', DEFAULT_SORT)
   const [flags, setFlags] = useHistoryState<FlagFilter[]>('stats.flags', [])
@@ -99,54 +104,33 @@ export function Stats() {
   // Index into TIME_RANGES; the last one is ALL
   const [rangeIndex, setRangeIndex] = useHistoryState('stats.range', TIME_RANGES.length - 1)
   const [shown, setShown] = useHistoryState('stats.shown', PAGE_SIZE)
-  // Identifies the latest load, so that an answer for an earlier one is ignored
-  const loadIdRef = useRef(0)
+  const fetchStats = useCallback(() => fetchNodeStats(nodeId ?? ''), [nodeId])
+  const {
+    data: stats,
+    loading,
+    error,
+    reload,
+  } = useLoad(fetchStats, {
+    failure: 'Failed to load node stats',
+    // The side panel shows the node whose stats these are
+    onLoaded: (data) => setCurrentNode(data.node),
+  })
 
   useTitle(stats ? `Stats: ${stats.node.name}` : 'Stats')
 
-  const loadData = useCallback(
-    async (quiet = false) => {
-      const loadId = ++loadIdRef.current
-      if (!nodeId) return
-      if (!quiet) {
-        setStats(null)
-        setLoading(true)
-      }
-      setError(null)
-      try {
-        const data = await fetchNodeStats(nodeId)
-        if (loadId !== loadIdRef.current) return
-        setStats(data)
-        // The side panel shows the node whose stats these are
-        setCurrentNode(data.node)
-      } catch (err) {
-        if (loadId !== loadIdRef.current) return
-        console.error('Failed to load node stats:', err)
-        setError(err instanceof Error ? err.message : 'Failed to load stats')
-      } finally {
-        if (loadId === loadIdRef.current) setLoading(false)
-      }
-    },
-    [nodeId, setCurrentNode]
-  )
-
-  useEffect(() => {
-    loadData()
-  }, [loadData])
-
   useEffect(() => () => setCurrentNode(null), [setCurrentNode])
 
-  usePullToRefresh(() => loadData(true))
+  usePullToRefresh(() => reload({ quiet: true }))
 
   const range = TIME_RANGES[rangeIndex] ?? TIME_RANGES[TIME_RANGES.length - 1]
 
   const visible = useMemo(() => {
     if (!stats) return []
-    const needle = text.trim().toLowerCase()
+    const needle = foldText(text.trim())
     const matches = stats.visitors.filter(
       (v) =>
         // Part of the login, or the start of the user id
-        (!needle || v.login.toLowerCase().includes(needle) || v.userId.startsWith(needle)) &&
+        (!needle || loginText(v).includes(needle) || v.userId.startsWith(needle)) &&
         (range.minutes === 0 || minutesSince(v.lastVisit) <= range.minutes) &&
         (!flags.includes('friends') || isFriend(v.userId)) &&
         (!flags.includes('booked') || v.booked) &&
@@ -191,14 +175,7 @@ export function Stats() {
   }
 
   if (error || !stats) {
-    return (
-      <div className="error-container">
-        <p className="error-message">{error ?? 'Node not found'}</p>
-        <button className="btn-outline" onClick={() => loadData()}>
-          Retry
-        </button>
-      </div>
-    )
+    return <LoadError message={error ?? 'Node not found'} onRetry={() => reload()} />
   }
 
   const { visitors, node } = stats
@@ -208,11 +185,7 @@ export function Stats() {
   return (
     <div className="stats-view">
       <div className="stats-header">
-        <h1 className="stats-title">
-          <NodeLink id={node.id} className="node-link">
-            {node.name || `node ${node.id}`}
-          </NodeLink>
-        </h1>
+        <NodeTitle node={node} />
         <div className="stats-summary">
           {[
             plural(visitors.length, 'user', 'users'),

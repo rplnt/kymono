@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockBackend } from '@/test/mockBackend'
 import { nodeResponse, rawVisitor, TEST_USER_ID } from '@/test/fixtures'
@@ -130,6 +130,21 @@ describe('Stats page', () => {
 
     expect(logins()).toEqual(['carol'])
     expect(screen.getByText('1 of 3 users')).toBeInTheDocument()
+  })
+
+  it('filters by name without regard to accents', async () => {
+    await openStats([
+      rawVisitor({ userId: '2001', login: 'Čučoriedka', lastVisit: minutesAgo(1) }),
+      rawVisitor({ userId: '2002', login: 'cucak', lastVisit: minutesAgo(2) }),
+      rawVisitor({ userId: '2003', login: 'bob', lastVisit: minutesAgo(3) }),
+    ])
+
+    await userEvent.type(screen.getByLabelText('Filter users'), 'cuc')
+    expect(logins()).toEqual(['Čučoriedka', 'cucak'])
+
+    await userEvent.clear(screen.getByLabelText('Filter users'))
+    await userEvent.type(screen.getByLabelText('Filter users'), 'ČUČ')
+    expect(logins()).toEqual(['Čučoriedka', 'cucak'])
   })
 
   it('filters by user id as it is typed', async () => {
@@ -267,6 +282,15 @@ describe('Stats page', () => {
     expect(logins()).toHaveLength(100)
     await userEvent.click(screen.getByRole('button', { name: 'display next (150 remaining)' }))
     expect(logins()).toHaveLength(200)
+  })
+
+  it('has an arrow to the node beside its name, also when opened by its address', async () => {
+    await openStats([])
+    expect(screen.getByRole('link', { name: 'Some forum' })).toHaveAttribute('href', '#/id/500')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the node' }))
+
+    await waitFor(() => expect(window.location.hash).toBe('#/id/500'))
   })
 
   it('says so when nobody has been there', async () => {

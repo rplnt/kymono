@@ -73,6 +73,8 @@ CONFIGURED: dict[str, dict[str, str]] = {}
 
 NODE_TEMPLATE = "9300812"
 CONFIGURE_TEMPLATE = "9352953"
+REPLIES_TEMPLATE = "9302167"
+REPLIES_JSON = re.compile(r'<script[^>]*id="kymono\.replies"[^>]*>([\s\S]*?)</script>', re.IGNORECASE)
 
 CONFIGURE_EVENTS = {
     # event: (form field, node field)
@@ -278,6 +280,21 @@ def json_script(script_id: str, payload: object) -> str:
     # PHP escapes "/" too, which keeps a payload from closing the script tag early
     data = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     return f'<script type="application/json" id="{script_id}">\n{data}\n</script>\n'
+
+
+def with_reply_times(html: str, request: Request) -> str:
+    """What the node template adds to a page asked for with ?replies=1: when the saved replies were made."""
+    if not request.query_params.get("replies"):
+        return html
+    saved = HTML_DIR / "base" / f"{REPLIES_TEMPLATE}.html"
+    match = REPLIES_JSON.search(saved.read_text(encoding="utf-8")) if saved.exists() else None
+    replies = (json.loads(match.group(1)) or []) if match else []
+    return html + json_script("kymono.replyTimes", [reply.get("node_created") for reply in replies])
+
+
+def asked_path(path: str, request: Request) -> str:
+    """The path with what followed its "?", for the proxy to pass on."""
+    return f"{path}?{request.url.query}" if request.url.query else path
 
 
 def saved_k_items() -> list[dict]:
@@ -502,7 +519,7 @@ async def get_node_template(node_id: str, template_id: str, request: Request) ->
     """Serve HTML for node with specific template."""
     global MAIL_READ
     if PROXY_MODE:
-        return await proxy_request(f"/id/{node_id}/{template_id}")
+        return await proxy_request(asked_path(f"/id/{node_id}/{template_id}", request))
 
     if template_id == K_TEMPLATE:
         return k_page(node_id, {})
@@ -524,7 +541,7 @@ async def get_node_template(node_id: str, template_id: str, request: Request) ->
 
     html = with_configuration(node_id, file_path.read_text(encoding="utf-8"))
     if template_id == NODE_TEMPLATE:
-        html = children_page(html, {})
+        html = with_reply_times(children_page(html, {}), request)
     return HTMLResponse(content=html)
 
 
@@ -534,7 +551,7 @@ async def post_node_with_template(node_id: str, template_id: str, request: Reque
     if PROXY_MODE:
         body = await request.body()
         content_type = request.headers.get("content-type", "")
-        return await proxy_post(f"/id/{node_id}/{template_id}", body, content_type)
+        return await proxy_post(asked_path(f"/id/{node_id}/{template_id}", request), body, content_type)
 
     fields = form_fields(await request.body(), request.headers.get("content-type", ""))
 
@@ -553,7 +570,8 @@ async def post_node_with_template(node_id: str, template_id: str, request: Reque
         search = fields.get("node_content", "")
         print(f"MOCK POST: /id/{node_id}/{template_id} (filter_by {search_type}: {search!r})")
         page = with_configuration(node_id, file_path.read_text(encoding="utf-8"))
-        return HTMLResponse(content=children_page(filtered(page, search_type, search), fields))
+        page = children_page(filtered(page, search_type, search), fields)
+        return HTMLResponse(content=with_reply_times(page, request))
 
     # Another page of a node's children
     if template_id == NODE_TEMPLATE and "get_children_offset" in fields:
@@ -561,7 +579,7 @@ async def post_node_with_template(node_id: str, template_id: str, request: Reque
         if not file_path.exists():
             raise HTTPException(status_code=404, detail=f"Node {node_id} template {template_id} not found")
         page = with_configuration(node_id, file_path.read_text(encoding="utf-8"))
-        return HTMLResponse(content=children_page(page, fields))
+        return HTMLResponse(content=with_reply_times(children_page(page, fields), request))
 
     print(f"MOCK POST: /id/{node_id}/{template_id}")
     return JSONResponse({"status": "ok"})

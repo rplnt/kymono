@@ -2,16 +2,11 @@ import { useMemo } from 'react'
 import type { ReactNode } from 'react'
 import type { NodeComment } from '@/types'
 import { MATCH_ORDER_LABELS, narrowWords } from '@/utils/nodeFilter'
-import type { FilterQuery, MatchOrder } from '@/utils/nodeFilter'
+import type { FilterOutcome, FilterQuery, MatchOrder } from '@/utils/nodeFilter'
 import { levelUnder } from '@/utils/thread'
 import type { CollapseState } from '@/utils/thread'
 import { Comment } from '@/components/Comment'
-
-/** What a filter request came back with */
-export interface FilterOutcome {
-  matches?: NodeComment[]
-  error?: string
-}
+import { LoadError } from '@/components/LoadError'
 
 interface FilterResultsProps {
   filter: FilterQuery
@@ -123,14 +118,7 @@ export function FilterResults({
 
       {!outcome && <div className="sp-circle" />}
 
-      {outcome?.error && (
-        <div className="error-container">
-          <p className="error-message">{outcome.error}</p>
-          <button className="btn-outline" onClick={onRetry}>
-            Retry
-          </button>
-        </div>
-      )}
+      {outcome?.error && <LoadError message={outcome.error} onRetry={onRetry} />}
 
       {matches && narrowed.length === 0 && <p className="filter-empty">nothing found</p>}
 

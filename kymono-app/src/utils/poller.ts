@@ -1,10 +1,14 @@
 /**
- * Run `check` now and then every `intervalMs`, each run scheduled after the previous
- * one settles. Polling pauses while the tab is hidden and, when the tab becomes
- * visible again, resumes right away if a run is overdue.
+ * Run `check` now, or in `firstDelayMs`, and then every `intervalMs`, each run scheduled
+ * after the previous one settles. Polling pauses while the tab is hidden and, when the tab
+ * becomes visible again, resumes right away if a run is overdue.
  * Returns a stop function.
  */
-export function startPoller(check: () => Promise<void>, intervalMs: number): () => void {
+export function startPoller(
+  check: () => Promise<void>,
+  intervalMs: number,
+  firstDelayMs = 0
+): () => void {
   let stopped = false
   let running = false
   let timerId: ReturnType<typeof setTimeout> | null = null
@@ -45,7 +49,13 @@ export function startPoller(check: () => Promise<void>, intervalMs: number): () 
   }
 
   document.addEventListener('visibilitychange', onVisibilityChange)
-  run()
+  if (firstDelayMs > 0) {
+    // As if a run had been that much less than an interval ago
+    lastRunAt = Date.now() - intervalMs + firstDelayMs
+    schedule(firstDelayMs)
+  } else {
+    run()
+  }
 
   return () => {
     stopped = true

@@ -12,7 +12,7 @@ import { fetchRepliesData, fetchPeopleData, toggleBookmark, getRequestCount } fr
 import type { LatestReply, NodeData, Person } from '@/types'
 
 import { SIDEBAR_LOADED_KEY as LAST_LOADED_KEY } from '@/utils/configStorage'
-import { isConfigurePath, isNodePath } from '@/utils/nodePath'
+import { FROM_NODE, isConfigurePath, isNodePath } from '@/utils/nodePath'
 import { getImageUrl } from '@/utils/parse'
 import { ExternalLinkIcon } from '@/components/ExternalLinkIcon'
 
@@ -106,6 +106,7 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
   const location = useLocation()
   // A node page shows the node's details; every other page shows replies and people
   const isNode = isNodePath(location.pathname)
+  const fromNode = location.pathname === `/id/${currentNode?.id}` ? FROM_NODE : undefined
   const showLists = !isNode
   const [people, setPeople] = useState<Person[]>([])
   const [replies, setReplies] = useState<LatestReply[]>([])
@@ -322,14 +323,14 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
                   </div>
                 ))}
                 <div className="sidebar-links-row">
-                  <NavLink to={`/stats/${currentNode.id}`} onClick={onClose}>
+                  <NavLink to={`/stats/${currentNode.id}`} state={fromNode} onClick={onClose}>
                     stats
                   </NavLink>
                 </div>
                 {/* K is of the node's subtree, so a node without children has none to list */}
                 {currentNode.childrenCount > 0 && (
                   <div className="sidebar-links-row">
-                    <NavLink to={`/k/${currentNode.id}`} onClick={onClose}>
+                    <NavLink to={`/k/${currentNode.id}`} state={fromNode} onClick={onClose}>
                       K
                     </NavLink>
                   </div>

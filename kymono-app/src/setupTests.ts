@@ -3,6 +3,8 @@ import { TextEncoder, TextDecoder } from 'util'
 import { clearApiCache } from '@/utils/api'
 import { clearHistoryState } from '@/utils/historyStateStore'
 import { clearScrollPositions } from '@/utils/scrollPositions'
+import { forgetFailedImages } from '@/utils/failedImages'
+import { forgetReplyTimes } from '@/utils/replyTimes'
 
 // Polyfills for jsdom
 Object.assign(globalThis, { TextEncoder, TextDecoder })
@@ -26,6 +28,10 @@ beforeEach(() => {
   // ...and useHistoryState keeps per-history-entry page state
   clearHistoryState()
   clearScrollPositions()
+  // NodeImage remembers the pictures that did not load
+  forgetFailedImages()
+  // ...and what is known of the latest replies counts as fresh for a while
+  forgetReplyTimes()
   document.querySelectorAll('script[id^="kymono."]').forEach((el) => el.remove())
   document.title = ''
   window.location.hash = ''
