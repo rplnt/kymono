@@ -39,6 +39,7 @@ export {
 export type { MailDataResult } from './api'
 export { startMailChecker, mailWasRead } from './mailChecker'
 export { startRepliesChecker } from './repliesChecker'
+export { watchNewReplies } from './replyTimes'
 export { buildSearchIndex, searchIndex, truncate } from './search'
 export { isIdle } from './people'
 export { hasConfig } from './configStorage'

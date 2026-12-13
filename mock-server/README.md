@@ -22,6 +22,9 @@ time, the first ones by default and others from a POSTed `get_children_offset`. 
 for with `template_event=filter_by`, `search_type=mail_both` and a login as `mail_to` is only
 that exchanged with that user.
 
+A node page asked for with `?replies=1` also tells when the saved replies were made
+(`kymono.replyTimes`), as the node template does for the app's count of new replies.
+
 Filtering a node's comments (`template_event=filter_by`) answers with the node's saved
 page, keeping the comments that match: the text in the title or content, or the author's
 login in full.

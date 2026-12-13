@@ -34,4 +34,11 @@
 {rdelim}
 </script>
 {/if}
+{* ?replies=1: times of the latest replies *}
+{if $smarty.get.replies}
+{get_user_submissions_children listing_amount=12}
+<script type="application/json" id="kymono.replyTimes">
+[{foreach from=$get_user_submissions_children item=reply name=replyTimes}"{$reply.node_created}"{if !$smarty.foreach.replyTimes.last},{/if}{/foreach}]
+</script>
+{/if}
 {/if}

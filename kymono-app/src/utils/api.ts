@@ -17,6 +17,7 @@ import type {
   Page,
 } from '@/types'
 import { config } from '@/config'
+import { repliesCheckDue, replyTimesKnown } from './replyTimes'
 import {
   parseMpnJson,
   parsePeopleUsers,
@@ -401,6 +402,22 @@ function childrenPage(
   }
 }
 
+/**
+ * A node shown through the app's node template. Once a check of the latest replies is due the
+ * page is asked to tell their times too (`?replies=1`), which saves asking by a request of
+ * its own: that one would move the reader from the node to the app's.
+ */
+async function fetchNodePage(nodeId: string, init?: RequestInit): Promise<string> {
+  const asked = repliesCheckDue() ? '?replies=1' : ''
+  const html = await fetchPage(
+    `${config.apiBase}/id/${nodeId}/${config.templates.node}${asked}`,
+    init
+  )
+  const replyTimes = extractJson<string[]>(html, 'kymono.replyTimes')
+  if (Array.isArray(replyTimes)) replyTimesKnown(replyTimes)
+  return html
+}
+
 const lastVisitOf = (data: RawNodeResponse) =>
   data.node.last_visit ? parseServerDate(data.node.last_visit) : undefined
 
@@ -414,7 +431,10 @@ export function fetchNodeData(nodeId: string, templateId?: string): Promise<Node
   if (running) return running
 
   const promise = (async () => {
-    const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${effectiveTemplateId}`)
+    const html =
+      effectiveTemplateId === config.templates.node
+        ? await fetchNodePage(nodeId)
+        : await fetchPage(`${config.apiBase}/id/${nodeId}/${effectiveTemplateId}`)
     const data = requirePageJson<RawNodeResponse>(html, 'kymono.node', 'Failed to parse node data')
     const lastVisit = lastVisitOf(data)
     return {
@@ -449,7 +469,7 @@ export async function fetchMoreChildren(
   listed: NodeComment[],
   lastVisit: Date | undefined
 ): Promise<Page<NodeComment>> {
-  const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.node}`, {
+  const html = await fetchNodePage(nodeId, {
     method: 'POST',
     body: formBody({ get_children_offset: String(offset) }),
   })
@@ -476,7 +496,7 @@ export async function fetchFilteredChildren(
   anticsrf: string | undefined,
   offset = 0
 ): Promise<Page<NodeComment>> {
-  const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.node}`, {
+  const html = await fetchNodePage(nodeId, {
     method: 'POST',
     body: formBody({
       template_event: 'filter_by',

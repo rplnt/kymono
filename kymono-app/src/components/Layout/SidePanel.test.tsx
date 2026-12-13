@@ -312,10 +312,8 @@ describe('reply badge on a node page', () => {
   it('leaves the sidebar closed when Home is clicked without new replies', async () => {
     localStorage.setItem(SIDEBAR_LOADED_KEY, '2026-03-08 12:00:00')
     const backend = await visitNode()
-    // the reply check has run and found nothing new
-    await waitFor(() =>
-      expect(backend.gets(`${config.base}${config.templates.replies}`)).toHaveLength(1)
-    )
+    // the replies were asked for with the node, and none of them is new
+    expect(backend.gets(`/id/500/${config.templates.node}`)[0].query).toEqual({ replies: '1' })
 
     await userEvent.click(screen.getByTitle('Home'))
 

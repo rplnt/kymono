@@ -391,7 +391,10 @@ describe('Configure page', () => {
       localStorage.setItem(SIDEBAR_LOADED_KEY, '2026-03-05 00:00:00')
       const backend = backendWith()
       backend.data.replies = [rawReply({ node_created: '2026-03-08 12:00:00' })]
-      renderApp('/configure/500')
+      // The replies are asked for with the node: its configuration does not tell them
+      renderApp('/id/500')
+      await screen.findByRole('heading', { name: 'Old title' })
+      navigateTo('/configure/500')
       await titleField()
 
       await waitFor(() =>
