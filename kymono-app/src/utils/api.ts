@@ -160,6 +160,18 @@ function requireJson<T>(html: string, id: string, what: string): T {
   return data
 }
 
+const NO_PERMISSION = "you don't have permissions for viewing this data node"
+
+/**
+ * The JSON block of a page about a node. A page without it is one the reader may not see,
+ * which is then the error; of any other, `failure` is.
+ */
+function requirePageJson<T>(html: string, id: string, failure: string): T {
+  const data = extractJson<T>(html, id)
+  if (!data) throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : failure)
+  return data
+}
+
 const extractAnticsrf = (html: string): string | undefined =>
   extractJson<string>(html, 'kymono.anticsrf') || undefined
 
@@ -372,8 +384,6 @@ export function markMailRead(): Promise<MailDataResult> {
   )
 }
 
-const NO_PERMISSION = "you don't have permissions for viewing this data node"
-
 /**
  * One page of the children of a node. Linked nodes (hardlinks) are put among the others by
  * the server after it has counted them off, so only the others say how far the page got.
@@ -404,19 +414,8 @@ export function fetchNodeData(nodeId: string, templateId?: string): Promise<Node
   if (running) return running
 
   const promise = (async () => {
-    const response = await fetchWithTimeout(`${config.apiBase}/id/${nodeId}/${effectiveTemplateId}`)
-    if (!response.ok) {
-      throw new Error(`Failed to fetch node ${nodeId}: ${response.status}`)
-    }
-
-    const html = await response.text()
-    const data = extractJson<RawNodeResponse>(html, 'kymono.node')
-
-    if (!data) {
-      if (html.includes(NO_PERMISSION)) throw new Error(NO_PERMISSION)
-      throw new Error('Failed to parse node data')
-    }
-
+    const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${effectiveTemplateId}`)
+    const data = requirePageJson<RawNodeResponse>(html, 'kymono.node', 'Failed to parse node data')
     const lastVisit = lastVisitOf(data)
     return {
       node: parseNodeJson(
@@ -454,10 +453,7 @@ export async function fetchMoreChildren(
     method: 'POST',
     body: formBody({ get_children_offset: String(offset) }),
   })
-  const data = extractJson<RawNodeResponse>(html, 'kymono.node')
-  if (!data) {
-    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node data')
-  }
+  const data = requirePageJson<RawNodeResponse>(html, 'kymono.node', 'Failed to parse node data')
   const listedIds = new Set(listed.map((comment) => comment.id))
   return childrenPage(data, offset, (c) =>
     parseChildJson(listedIds.has(c.node_parent) ? { ...c, orphan: 0 } : c, lastVisit)
@@ -490,12 +486,11 @@ export async function fetchFilteredChildren(
       anticsrf,
     }),
   })
-  const data = extractJson<RawNodeResponse>(html, 'kymono.node')
-  if (!data) {
-    throw new Error(
-      html.includes(NO_PERMISSION) ? NO_PERMISSION : `Failed to filter node ${nodeId}`
-    )
-  }
+  const data = requirePageJson<RawNodeResponse>(
+    html,
+    'kymono.node',
+    `Failed to filter node ${nodeId}`
+  )
   const lastVisit = lastVisitOf(data)
   // A match whose parent is not a match comes marked as an orphan, as a comment cut off from
   // its thread is. Here every match is out of its thread, so the mark says nothing.
@@ -505,21 +500,17 @@ export async function fetchFilteredChildren(
 /** What the configuration form of a node needs. Never cached: it is edited from. */
 export async function fetchNodeConfiguration(nodeId: string): Promise<NodeConfiguration> {
   const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.configure}`)
-  const data = extractJson<RawConfigureResponse>(html, 'kymono.configure')
-  if (!data) {
-    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node data')
-  }
-  return parseConfigureJson(data)
+  return parseConfigureJson(
+    requirePageJson<RawConfigureResponse>(html, 'kymono.configure', 'Failed to parse node data')
+  )
 }
 
 /** Who has been in a node. Never cached: it is what is happening now. */
 export async function fetchNodeStats(nodeId: string): Promise<NodeStats> {
   const html = await fetchPage(`${config.apiBase}/id/${nodeId}/${config.templates.stats}`)
-  const data = extractJson<RawStatsResponse>(html, 'kymono.stats')
-  if (!data) {
-    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node stats')
-  }
-  return parseStatsJson(data)
+  return parseStatsJson(
+    requirePageJson<RawStatsResponse>(html, 'kymono.stats', 'Failed to parse node stats')
+  )
 }
 
 /**
@@ -534,10 +525,7 @@ export async function fetchNodeK(nodeId: string, kType: NodeKType, offset = 0): 
       get_children_offset: offset > 0 ? String(offset) : undefined,
     }),
   })
-  const meta = extractJson<RawKNode>(html, 'kymono.kNode')
-  if (!meta) {
-    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse node K')
-  }
+  const meta = requirePageJson<RawKNode>(html, 'kymono.kNode', 'Failed to parse node K')
   return {
     node: parseNodeJson(meta.node, false, 0, meta.nodeImageUrl, meta.creatorImageUrl),
     ...kPage(extractJson<RawKItem[]>(html, 'kymono.k'), meta, offset),
@@ -565,10 +553,11 @@ export async function fetchSearch(
       }),
     }
   )
-  const raw = extractJson<RawSearchResponse>(html, 'kymono.search')
-  if (!raw) {
-    throw new Error(html.includes(NO_PERMISSION) ? NO_PERMISSION : 'Failed to parse search results')
-  }
+  const raw = requirePageJson<RawSearchResponse>(
+    html,
+    'kymono.search',
+    'Failed to parse search results'
+  )
   const items = parseSearchJson(raw)
   return {
     items,
