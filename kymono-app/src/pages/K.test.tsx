@@ -4,7 +4,7 @@ import { deferred, jsonScript, mockBackend } from '@/test/mockBackend'
 import type { MockResponse } from '@/test/mockBackend'
 import { config } from '@/config'
 import { rawKItem, rawKItems, rawLastKItem } from '@/test/fixtures'
-import { renderApp, setStoredConfig } from '@/test/render'
+import { renderApp, setHostPage, setStoredConfig } from '@/test/render'
 
 const lastKPath = `${config.base}${config.templates.lastK}`
 const card = (name: string) => screen.getByText(name).closest('.comment') as HTMLElement
@@ -39,6 +39,22 @@ describe('K page', () => {
     expect(await screen.findByText('k item 4')).toBeInTheDocument()
     expect(screen.queryByText('k item 5')).not.toBeInTheDocument()
     expect(screen.getByText('display next (2 remaining)')).toBeInTheDocument()
+  })
+
+  it('marks the names of the reader and of friends', async () => {
+    setHostPage({ userId: '1000', friends: ['2001'] })
+    mockBackend({
+      k: [
+        rawKItem({ node_id: '601', node_creator: '1000', creator: 'me' }),
+        rawKItem({ node_id: '602', node_creator: '2001', creator: 'buddy' }),
+        rawKItem({ node_id: '603', node_creator: '2002', creator: 'stranger' }),
+      ],
+    })
+    renderApp('/k')
+
+    expect(await screen.findByText('me')).toHaveClass('is-self')
+    expect(screen.getByText('buddy')).toHaveClass('is-friend')
+    expect(screen.getByText('stranger')).toHaveClass('comment-author', { exact: true })
   })
 
   it('hides NSFW items when the filter is on', async () => {

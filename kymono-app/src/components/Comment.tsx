@@ -1,15 +1,13 @@
-import { memo, useMemo } from 'react'
+import { memo } from 'react'
 import type { NodeComment } from '@/types'
-import { useCurrentNode, useConfigValue, useFriends, useUser } from '@/contexts'
+import { useCurrentNode, useConfigValue } from '@/contexts'
 import { scrollToElement } from '@/utils'
-import { markInHtml, splitMatches } from '@/utils/highlight'
-import { useContentLinks } from '@/utils/useContentLinks'
+import { splitMatches } from '@/utils/highlight'
 import { useGiveK } from '@/utils/useGiveK'
 import { CONFIG_PATHS } from '@/config'
-import { UserAvatar } from '@/components/Avatar'
-import { GiveKButton } from '@/components/GiveK'
+import { CommentBody, CommentHeader, CommentToolbar } from '@/components/CommentParts'
+import type { CommentNav } from '@/components/CommentParts'
 import { NodeLink } from '@/components/NodeLink'
-import { Timestamp } from '@/components/Timestamp'
 import { getCommentIndent } from '@/components/commentIndent'
 
 const stopPropagation = (e: React.MouseEvent) => e.stopPropagation()
@@ -18,24 +16,6 @@ function scrollToComment(commentId: string) {
   const el = document.getElementById(`comment-${commentId}`)
   if (el) scrollToElement(el)
 }
-
-const CommentContent = memo(function CommentContent({
-  html,
-  highlight,
-}: {
-  html: string
-  highlight?: readonly string[]
-}) {
-  const onClick = useContentLinks()
-  const shown = useMemo(() => (highlight ? markInHtml(html, highlight) : html), [html, highlight])
-  return (
-    <div
-      className="comment-content"
-      dangerouslySetInnerHTML={{ __html: shown }}
-      onClick={onClick}
-    />
-  )
-})
 
 export interface CommentProps {
   comment: NodeComment
@@ -65,69 +45,46 @@ export const Comment = memo(function Comment({
   highlight,
   threadLevel = 0,
 }: CommentProps) {
-  const { userId } = useUser()
-  const { isFriend } = useFriends()
   const { anticsrf } = useCurrentNode()
   const [showCommentToolbar] = useConfigValue<boolean>(CONFIG_PATHS.COMMENT_TOOLBAR)
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
   const k = useGiveK(comment.id, anticsrf)
 
-  const displayKarma = comment.karma + k.given
-  const authorClass =
-    comment.creatorId === userId ? ' is-self' : isFriend(comment.creatorId) ? ' is-friend' : ''
   const title = comment.name || `node ${comment.id}`
-  const kBtn = (
-    <span className="toolbar-k-right">
-      <GiveKButton given={comment.givenK} state={k.state} onGive={k.give} />
-    </span>
-  )
+  // An orphan is new to the reader in any case
+  const isNew = comment.isNew || comment.isOrphan
 
   const top = (
     <>
-      <div
-        className="comment-header collapsible"
+      <CommentHeader
+        node={comment}
+        karma={comment.karma + k.given}
+        fullTimestamps={fullTimestamps}
         onClick={() => onToggleCollapse(comment.id, comment.childrenCount > 0)}
+        collapsible
+        isNew={isNew}
+        contentChanged={comment.contentChanged}
+        isHardlink={comment.isHardlink}
       >
-        <UserAvatar userId={comment.creatorId} imageUrl={comment.creatorImageUrl} />
-        <div className="comment-meta">
-          <div className="comment-meta-line">
-            <NodeLink
-              id={comment.creatorId}
-              className={`comment-author${authorClass}`}
-              onClick={stopPropagation}
-            >
-              {comment.owner}
-            </NodeLink>
-            <Timestamp
-              createdAt={comment.createdAt}
-              updatedAt={comment.updatedAt}
-              fullTimestamps={fullTimestamps}
-            />
-            {displayKarma > 0 && <span className="comment-karma karma-value">{displayKarma}K</span>}
-            {(comment.isNew || comment.isOrphan) && (
-              <span className="comment-badge comment-new">NEW</span>
-            )}
-            {comment.contentChanged && !comment.isNew && !comment.isOrphan && (
-              <span className="comment-badge comment-changed">changed</span>
-            )}
-            {comment.isHardlink && <span className="comment-badge comment-hardlink">link</span>}
-          </div>
-          <NodeLink id={comment.id} className="comment-title" onClick={stopPropagation}>
-            {highlight
-              ? splitMatches(title, highlight).map((part, i) =>
-                  part.match ? <mark key={i}>{part.text}</mark> : part.text
-                )
-              : title}
-          </NodeLink>
-        </div>
-      </div>
-      {!collapsed && (
-        <div className="comment-body">
-          <CommentContent html={comment.content} highlight={highlight} />
-        </div>
-      )}
+        <NodeLink id={comment.id} className="comment-title" onClick={stopPropagation}>
+          {highlight
+            ? splitMatches(title, highlight).map((part, i) =>
+                part.match ? <mark key={i}>{part.text}</mark> : part.text
+              )
+            : title}
+        </NodeLink>
+      </CommentHeader>
+      {!collapsed && <CommentBody html={comment.content} highlight={highlight} />}
     </>
   )
+
+  const nav: CommentNav | undefined = showCommentToolbar
+    ? {
+        prev: prevId ? () => scrollToComment(prevId) : null,
+        up: () => scrollToComment(comment.id),
+        next: nextId ? () => scrollToComment(nextId) : null,
+      }
+    : undefined
 
   return (
     <div
@@ -145,32 +102,7 @@ export const Comment = memo(function Comment({
       ) : (
         top
       )}
-      {!showCommentToolbar ? (
-        <div className="comment-toolbar">{kBtn}</div>
-      ) : (
-        <div className="comment-toolbar">
-          <button
-            className="toolbar-btn"
-            disabled={!prevId}
-            onClick={() => prevId && scrollToComment(prevId)}
-          >
-            prev
-          </button>
-          <span className="toolbar-sep">|</span>
-          <button className="toolbar-btn" onClick={() => scrollToComment(comment.id)}>
-            up
-          </button>
-          <span className="toolbar-sep">|</span>
-          <button
-            className="toolbar-btn"
-            disabled={!nextId}
-            onClick={() => nextId && scrollToComment(nextId)}
-          >
-            next
-          </button>
-          {kBtn}
-        </div>
-      )}
+      <CommentToolbar nav={nav} givenK={comment.givenK} k={k} />
     </div>
   )
 })
