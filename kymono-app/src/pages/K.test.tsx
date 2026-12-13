@@ -25,6 +25,22 @@ describe('K page', () => {
     expect(screen.getByText(/1 remaining/)).toBeInTheDocument()
   })
 
+  it('starts a tab from its first batch again after another one was shown', async () => {
+    mockBackend({ k: rawKItems(6), lastK: [rawLastKItem({ node_name: 'daily pick' })] })
+    renderApp('/k')
+    await screen.findByText('k item 4')
+    await userEvent.click(screen.getByText(/display next/))
+    expect(screen.getByText('k item 5')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByText('1D'))
+    await screen.findByText('daily pick')
+    await userEvent.click(screen.getByText('K', { selector: '.k-tab' }))
+
+    expect(await screen.findByText('k item 4')).toBeInTheDocument()
+    expect(screen.queryByText('k item 5')).not.toBeInTheDocument()
+    expect(screen.getByText('display next (2 remaining)')).toBeInTheDocument()
+  })
+
   it('hides NSFW items when the filter is on', async () => {
     mockBackend({
       k: [
