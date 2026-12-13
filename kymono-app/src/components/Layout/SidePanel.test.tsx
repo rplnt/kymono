@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockBackend } from '@/test/mockBackend'
 import { nodeResponse, rawPerson, rawReply, TEST_USER_ID } from '@/test/fixtures'
-import { renderApp, setHostPage } from '@/test/render'
+import { navigateTo, renderApp, setHostPage } from '@/test/render'
 import { config } from '@/config'
 import { CONFIG_STORAGE_KEY, SIDEBAR_LOADED_KEY } from '@/utils/configStorage'
 
@@ -51,8 +51,38 @@ describe('side panel', () => {
 
     expect(await screen.findByText('buddy')).toBeInTheDocument()
     expect(screen.getByText('2m')).toBeInTheDocument()
-    expect(screen.getByText('people (1)')).toBeInTheDocument()
+    expect(screen.getByText('people (1/1)')).toBeInTheDocument()
     expect(screen.queryByText('stranger')).not.toBeInTheDocument()
+  })
+
+  it('fades friends and people who have been idle for an hour', async () => {
+    mockBackend({
+      people: [
+        rawPerson({ userId: '2001', login: 'awaybuddy', friend: true, idleMinutes: 125 }),
+        rawPerson({ userId: '2002', login: 'buddy', friend: true, idleMinutes: 59 }),
+        rawPerson({ userId: '2003', login: 'awaystranger', idleMinutes: 60 }),
+        rawPerson({ userId: '2004', login: 'stranger', idleMinutes: 3 }),
+        // The people template did not always send idle times for strangers
+        rawPerson({ userId: '2005', login: 'unknown' }),
+      ].map((p) => ({ ...p, idleSeconds: p.idleMinutes === undefined ? undefined : 0 })),
+    })
+    renderApp('/home')
+    await openSidebar()
+    await userEvent.click(await screen.findByText('people (2/3)'))
+
+    const faded = (login: string) => screen.getByText(login).closest('.is-idle') !== null
+    expect(faded('awaybuddy')).toBe(true)
+    expect(faded('buddy')).toBe(false)
+    expect(faded('awaystranger')).toBe(true)
+    expect(faded('stranger')).toBe(false)
+    expect(faded('unknown')).toBe(false)
+    expect(screen.getByText('2h')).toBeInTheDocument()
+
+    expect(screen.getByText('friends (1/2)')).toBeInTheDocument()
+    const logins = (selector: string) =>
+      [...document.querySelectorAll(selector)].map((el) => el.textContent)
+    expect(logins('.friend-entry .friend-name')).toEqual(['buddy', 'awaybuddy'])
+    expect(logins('.people-name')).toEqual(['stranger', 'unknown', 'awaystranger'])
   })
 
   it('shows node details and toggles the bookmark on a node page', async () => {
@@ -449,6 +479,37 @@ describe('node links', () => {
     expect(document.querySelector('.side-panel')).not.toHaveClass('open')
     await openSidebar()
     expect(document.querySelector('.side-panel-node .node-name')).toHaveTextContent('Some forum')
+  })
+
+  it.each([
+    ['stats', '#/stats/500'],
+    ['K', '#/k/500'],
+  ])('lead to %s, whose arrow steps back to the node', async (name, hash) => {
+    mockBackend({
+      nodes: {
+        '500': nodeResponse({
+          node_id: '500',
+          node_name: 'Some forum',
+          node_children_count: '2',
+        }),
+      },
+    })
+    renderApp('/home')
+    await screen.findByTitle('Home')
+    navigateTo('/id/500')
+    await screen.findByRole('heading', { name: 'Some forum' })
+    await openSidebar()
+    await userEvent.click(within(sidebarNodeLinks()).getByRole('link', { name }))
+    await waitFor(() => expect(window.location.hash).toBe(hash))
+
+    const entries = window.history.length
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to the node' }))
+    await waitFor(() => expect(window.location.hash).toBe('#/id/500'))
+    expect(window.history.length).toBe(entries)
+
+    // The node's own entry, not another one for it: the page before it is next
+    act(() => window.history.back())
+    await waitFor(() => expect(window.location.hash).toBe('#/home'))
   })
 
   it('show the node of its stats page, and close when the stats are opened', async () => {

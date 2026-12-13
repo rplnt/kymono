@@ -48,6 +48,11 @@ export default {
             },
           }] : []),
         ]
+      },
+      {
+        // Into the bundle: it is the only file that is deployed
+        test: /\.png$/,
+        type: 'asset/inline'
       }
     ]
   },

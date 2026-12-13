@@ -8,7 +8,7 @@
 {assign var=sep value=","}
 {/foreach}
 {foreach from=$active_users item=active_user name=users}
-{$sep}{ldelim}"id": {$active_user.user_action_id|@json_encode nofilter}, "name": {$active_user.user_action|strip_tags|trim|@json_encode nofilter}, "userId": {$active_user.user_id|@json_encode nofilter}, "login": {$active_user.login|@json_encode nofilter}, "friend": false{rdelim}
+{$sep}{ldelim}"id": {$active_user.user_action_id|@json_encode nofilter}, "name": {$active_user.user_action|strip_tags|trim|@json_encode nofilter}, "userId": {$active_user.user_id|@json_encode nofilter}, "login": {$active_user.login|@json_encode nofilter}, "friend": false, "idleMinutes": {$active_user.idle_time_minutes|default:"null"}, "idleSeconds": {$active_user.idle_time_seconds|default:"null"}{rdelim}
 {assign var=sep value=","}
 {/foreach}
 ]

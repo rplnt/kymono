@@ -12,6 +12,7 @@ import { BookmarkIcon } from '@/components/BookmarkIcon'
 import { LevelIcon } from '@/components/LevelIcon'
 import { NodeImage } from '@/components/NodeImage'
 import { NodeLink } from '@/components/NodeLink'
+import { NodeTitle } from '@/components/NodeTitle'
 import { Timestamp } from '@/components/Timestamp'
 
 type SortKey = 'lastVisit' | 'visits' | 'unread' | 'login'
@@ -208,11 +209,7 @@ export function Stats() {
   return (
     <div className="stats-view">
       <div className="stats-header">
-        <h1 className="stats-title">
-          <NodeLink id={node.id} className="node-link">
-            {node.name || `node ${node.id}`}
-          </NodeLink>
-        </h1>
+        <NodeTitle node={node} />
         <div className="stats-summary">
           {[
             plural(visitors.length, 'user', 'users'),

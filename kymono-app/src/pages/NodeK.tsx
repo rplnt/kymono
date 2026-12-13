@@ -12,7 +12,7 @@ import { dropLaterPages, usePagedList } from '@/utils/paging'
 import type { LaterPages } from '@/utils/paging'
 import { KItemCard } from '@/components/KItemCard'
 import { LoadNextPage } from '@/components/LoadNextPage'
-import { NodeLink } from '@/components/NodeLink'
+import { NodeTitle } from '@/components/NodeTitle'
 
 const TABS: { id: NodeKType; label: string }[] = [
   { id: 'k', label: 'K' },
@@ -123,13 +123,7 @@ export function NodeK() {
     </div>
   )
 
-  const header = node && (
-    <h1 className="k-node-title">
-      <NodeLink id={node.id} className="node-link">
-        {node.name || `node ${node.id}`}
-      </NodeLink>
-    </h1>
-  )
+  const header = node && <NodeTitle node={node} />
 
   if (loading) {
     return (

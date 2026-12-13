@@ -1,8 +1,9 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockBackend } from '@/test/mockBackend'
 import { renderApp } from '@/test/render'
 import { CONFIG_STORAGE_KEY } from '@/utils/configStorage'
+import { watchInstallPrompt } from '@/utils/installPrompt'
 
 const stored = () => JSON.parse(localStorage.getItem(CONFIG_STORAGE_KEY) || '{}')
 const row = (description: string) =>
@@ -134,5 +135,62 @@ describe('Settings page', () => {
     await userEvent.click(screen.getByText('confirm reset'))
     expect(localStorage.getItem(CONFIG_STORAGE_KEY)).toBeNull()
     expect(within(row('Display full timestamps')).getByRole('checkbox')).not.toBeChecked()
+  })
+})
+
+describe('installing the app', () => {
+  const button = () => screen.queryByRole('button', { name: 'install' })
+  const offerInstall = () => {
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: jest.fn().mockResolvedValue({ outcome: 'accepted' }),
+    })
+    act(() => void window.dispatchEvent(event))
+    return event
+  }
+  let stop: () => void
+
+  beforeEach(() => {
+    mockBackend()
+    stop = watchInstallPrompt()
+  })
+  afterEach(() => act(() => stop()))
+
+  it('is not offered where the browser does not offer it', () => {
+    renderApp('/settings')
+    expect(button()).not.toBeInTheDocument()
+  })
+
+  it('is offered first, also when the browser said so before the settings were open', async () => {
+    const event = offerInstall()
+    expect(event.defaultPrevented).toBe(true)
+    renderApp('/settings')
+    expect(document.querySelector('.setting-section')).toContainElement(button())
+
+    await userEvent.click(button() as HTMLElement)
+
+    expect(event.prompt).toHaveBeenCalledTimes(1)
+    expect(button()).not.toBeInTheDocument()
+  })
+
+  it('is no longer offered once installed from the browser itself', () => {
+    renderApp('/settings')
+    offerInstall()
+    expect(button()).toBeInTheDocument()
+
+    act(() => void window.dispatchEvent(new Event('appinstalled')))
+
+    expect(button()).not.toBeInTheDocument()
+  })
+
+  it('is not offered in the installed app', () => {
+    const original = window.matchMedia
+    window.matchMedia = jest.fn(() => ({ matches: true })) as unknown as typeof window.matchMedia
+    try {
+      renderApp('/settings')
+      offerInstall()
+      expect(button()).not.toBeInTheDocument()
+    } finally {
+      window.matchMedia = original
+    }
   })
 })

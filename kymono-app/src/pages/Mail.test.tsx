@@ -31,7 +31,11 @@ const conversation = (name: string) => screen.getByText(name).closest('.conv-ent
 
 // Showing the site's mail node is what makes the server mark mail read
 const MAIL_NODE_PAGE = `/id/${config.mailNodeId}/${config.templates.mail}`
-const backToList = () => userEvent.click(document.querySelector('.conv-back') as HTMLElement)
+const backToList = async () => {
+  await userEvent.click(document.querySelector('.back-arrow') as HTMLElement)
+  await waitFor(() => expect(window.location.hash).toBe('#/mail'))
+  await screen.findByText('new mail')
+}
 const reload = () => userEvent.click(screen.getByTitle('Reload'))
 
 describe('Mail page', () => {
@@ -50,6 +54,52 @@ describe('Mail page', () => {
     expect(names).toEqual(['bob', 'alice'])
     expect(within(conversation('alice')).getByText(/alice: newer/)).toBeInTheDocument()
     expect(within(conversation('bob')).getByText(/you: to bob/)).toBeInTheDocument()
+  })
+
+  describe('history', () => {
+    const openFromHome = async () => {
+      const backend = mockBackend({ mail: [fromThem({ mail_text: 'hello' })] })
+      renderApp('/home')
+      await userEvent.click(await screen.findByTitle('Mail'))
+      await userEvent.click(await screen.findByText('alice'))
+      await screen.findByPlaceholderText('Write a message...')
+      expect(window.location.hash).toBe('#/mail/2000')
+      return backend
+    }
+    const goBack = () => act(() => window.history.back())
+
+    it('goes back from a conversation to the list, then to the page before', async () => {
+      const backend = await openFromHome()
+
+      goBack()
+      expect(await screen.findByText('new mail')).toBeInTheDocument()
+      expect(window.location.hash).toBe('#/mail')
+      expect(backend.gets(`${config.base}${config.templates.mail}`)).toHaveLength(1)
+
+      goBack()
+      await waitFor(() => expect(window.location.hash).toBe('#/home'))
+    })
+
+    it('does not reopen the conversation on the way back after the arrow', async () => {
+      await openFromHome()
+      await backToList()
+
+      goBack()
+      await waitFor(() => expect(window.location.hash).toBe('#/home'))
+    })
+
+    it('goes back to the list from a conversation started by the search', async () => {
+      mockBackend({ mail: [fromThem()] })
+      renderApp('/mail')
+      await userEvent.click(await screen.findByText('new mail'))
+      await userEvent.type(document.querySelector('.new-conv-input') as HTMLElement, '3000{Enter}')
+      await screen.findByPlaceholderText('Write a message...')
+      expect(window.location.hash).toBe('#/mail/3000')
+
+      goBack()
+      expect(await screen.findByText('new mail')).toBeInTheDocument()
+      expect(window.location.hash).toBe('#/mail')
+    })
   })
 
   it('marks only unread incoming mail as NEW', async () => {

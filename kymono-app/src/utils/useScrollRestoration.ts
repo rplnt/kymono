@@ -37,7 +37,7 @@ export function useScrollRestoration(): void {
 
   useLayoutEffect(() => {
     const target = navigationType === 'POP' ? (getScrollPosition(entry) ?? 0) : 0
-    // REPLACE keeps the reader where they are (e.g. switching mail conversations)
+    // REPLACE keeps the reader where they are (e.g. from a conversation opened by its address to the mail list)
     if (navigationType === 'PUSH' || (navigationType === 'POP' && target === 0)) {
       window.scrollTo(0, 0)
     }

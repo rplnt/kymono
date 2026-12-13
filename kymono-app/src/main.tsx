@@ -2,6 +2,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App'
+import { watchInstallPrompt } from './utils/installPrompt'
+import { addManifest } from './utils/webManifest'
 
 // Remove host page content, keeping only #kymono wrapper
 document.querySelectorAll('link[rel="stylesheet"]').forEach((el) => el.remove())
@@ -42,6 +44,10 @@ for (const [name, content] of Object.entries(pwaMeta)) {
     document.head.appendChild(meta)
   }
 }
+
+// Before the manifest, which is what makes the browser offer the install
+watchInstallPrompt()
+addManifest()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -78,7 +78,7 @@ export function Menu({
           title="Menu"
           aria-label="Toggle side panel"
         >
-          <span className="hamburger-icon">☰</span>
+          <span className="hamburger-icon" />
         </button>
         {!repliesViaHome && repliesBadge}
       </div>

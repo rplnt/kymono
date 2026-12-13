@@ -53,6 +53,9 @@
   /* In px: the bar has a fixed height, which a letter and the word under it have to fit */
   --font-size-menu-letter: 28px;
   --font-size-menu-word: 11px;
+  /* Where the menu's capitals start, and how tall they are: the hamburger goes by them */
+  --menu-letter-top: 13px;
+  --menu-letter-height: 20px;
 
   --line-height-tight: 1.2;
   --line-height-normal: 1.5;
@@ -92,6 +95,8 @@
   :root {
     --font-size-menu-letter: 24px;
     --font-size-menu-word: 9px;
+    --menu-letter-top: 11px;
+    --menu-letter-height: 18px;
     --menu-height: 48px;
     --content-padding: var(--space-3);
   }
@@ -261,12 +266,21 @@ a {
 
 .btn-menu {
   flex-direction: column;
-  gap: 3px;
+  justify-content: flex-start;
+  gap: 5px;
   min-width: 64px;
-  padding: 0 var(--space-3);
+  padding: var(--menu-letter-top) var(--space-3) 0;
   color: var(--color-text-secondary);
   position: relative;
   line-height: 1;
+}
+
+/* Only as tall as the capitals, so that the gap is what is seen between the letter and the word.
+   A browser without text-box gets about the same from the line height. */
+.menu-letter,
+.menu-word {
+  line-height: 0.73;
+  text-box: trim-both cap alphabetic;
 }
 
 .menu-letter {
@@ -276,7 +290,6 @@ a {
 
 .menu-word {
   font-size: var(--font-size-menu-word);
-  line-height: var(--line-height-tight);
   white-space: nowrap;
 }
 
@@ -320,15 +333,20 @@ a {
 }
 
 .btn-menu.btn-sidebar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 var(--space-5) 0 var(--space-8);
+  padding-inline: 27px 15px;
 }
 
+/* Three bars, drawn: the size of the ☰ character depends on the font of the device. In line
+   with the letters and as tall as they are. */
 .hamburger-icon {
   display: block;
-  transform: scale(1.6) translateY(-2px);
+  width: 20px;
+  height: var(--menu-letter-height);
+  /* Looks in line with the letters a little lower than it measures */
+  margin-top: 3px;
+  border: solid currentColor;
+  border-width: 3px 0;
+  background: linear-gradient(currentColor, currentColor) center / 100% 3px no-repeat;
 }
 
 /* Menu star link */
@@ -371,11 +389,16 @@ a {
   pointer-events: none;
 }
 
+/* Over the corner of the hamburger, not over most of it */
+.btn-sidebar + .menu-badge {
+  right: 4px;
+}
+
 @media (max-width: 640px) {
   .btn-menu {
-    gap: 2px;
+    gap: 4px;
     min-width: 44px;
-    padding: 0 var(--space-1);
+    padding-inline: var(--space-1);
   }
 
   /* Over the corner of a smaller letter. Not the one on the sidebar's button. */
@@ -1392,6 +1415,12 @@ a {
   font-size: var(--font-size-xs);
 }
 
+/* Online, but nothing opened for an hour or more */
+.friend-entry.is-idle,
+.people-name.is-idle {
+  opacity: 0.45;
+}
+
 /* People list (sidebar) */
 .people-section {
   padding: var(--space-3);
@@ -2385,12 +2414,25 @@ a {
   max-width: 100%;
 }
 
-/* The node whose K a node's K view lists */
-.k-node-title {
-  margin: 0 0 var(--space-2);
+/* The node whose stats or K a page lists, with the way back to it */
+.node-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  text-align: left;
+}
+
+.node-title h1 {
+  min-width: 0;
+  margin: 0;
   font-size: inherit;
   font-weight: normal;
   overflow-wrap: anywhere;
+}
+
+.k-view .node-title,
+.error-container .node-title {
+  margin-bottom: var(--space-2);
 }
 
 .k-tabs {
@@ -2694,7 +2736,7 @@ a {
   padding: var(--space-2) var(--space-4);
 }
 
-.conv-back {
+.back-arrow {
   background: none;
   border: none;
   color: var(--color-text-muted);
@@ -2703,7 +2745,7 @@ a {
   padding: 0 var(--space-1);
 }
 
-.conv-back:hover {
+.back-arrow:hover {
   color: var(--color-phosphor);
 }
 
@@ -3240,12 +3282,6 @@ a {
   flex-direction: column;
   gap: var(--space-1);
   margin-bottom: var(--space-2);
-}
-
-.stats-title {
-  font-size: inherit;
-  font-weight: normal;
-  overflow-wrap: anywhere;
 }
 
 .stats-summary,

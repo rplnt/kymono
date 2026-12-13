@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockBackend } from '@/test/mockBackend'
 import { nodeResponse, rawVisitor, TEST_USER_ID } from '@/test/fixtures'
@@ -267,6 +267,15 @@ describe('Stats page', () => {
     expect(logins()).toHaveLength(100)
     await userEvent.click(screen.getByRole('button', { name: 'display next (150 remaining)' }))
     expect(logins()).toHaveLength(200)
+  })
+
+  it('has an arrow to the node beside its name, also when opened by its address', async () => {
+    await openStats([])
+    expect(screen.getByRole('link', { name: 'Some forum' })).toHaveAttribute('href', '#/id/500')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the node' }))
+
+    await waitFor(() => expect(window.location.hash).toBe('#/id/500'))
   })
 
   it('says so when nobody has been there', async () => {

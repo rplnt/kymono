@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { MailMessage, Page, Person } from '@/types'
 import { useConfigValue, useUser } from '@/contexts'
 import {
@@ -53,6 +53,9 @@ const isNewFor = (msg: MailMessage, userId: string | null, unseen: ReadonlySet<s
 
 const NO_IDS: ReadonlySet<string> = new Set()
 const NO_MAIL: MailMessage[] = []
+
+/** Marks the history entry of a conversation opened from the list, which is then one step back */
+const FROM_LIST = { fromMailList: true }
 
 interface LatestMail extends Page<MailMessage> {
   paged: boolean
@@ -232,7 +235,7 @@ function NewConversationSearch({
   return (
     <div className="new-conv-search">
       <div className="new-conv-header">
-        <button className="conv-back" onClick={onCancel}>
+        <button className="back-arrow" onClick={onCancel}>
           &larr;
         </button>
         <input
@@ -260,7 +263,9 @@ function NewConversationSearch({
 export function Mail() {
   useTitle('Mail')
   const navigate = useNavigate()
+  const location = useLocation()
   const { userId: routeUserId } = useParams<{ userId?: string }>()
+  const selectedConversation = routeUserId ?? null
   const { userId } = useUser()
   const [latest, setLatest] = useState<LatestMail | null>(null)
   // What was loaded by pages, with the latest page as it was then
@@ -268,7 +273,6 @@ export function Mail() {
   const [anticsrf, setAnticsrf] = useState<string | undefined>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [selectedConversation, setSelectedConversation] = useState<string | null>(null)
   const [showNewConversation, setShowNewConversation] = useState(false)
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
   const [unseen, setUnseen] = useState<ReadonlySet<string>>(loadUnseenMail)
@@ -340,21 +344,13 @@ export function Mail() {
     loadData()
   }, [loadData])
 
-  // Sync selected conversation to route param
   useEffect(() => {
-    if (routeUserId) {
-      setSelectedConversation(routeUserId)
-      setShowNewConversation(false)
-    } else {
-      setSelectedConversation(null)
-      setShowNewConversation(false)
-    }
+    setShowNewConversation(false)
   }, [routeUserId])
 
   useEffect(() => {
     const handler = (e: Event) => {
       if ((e as CustomEvent).detail === '/mail') {
-        setSelectedConversation(null)
         setShowNewConversation(false)
       }
     }
@@ -473,6 +469,14 @@ export function Mail() {
       })
   }, [activeConversation, messages, userId, unseen])
 
+  const openConversation = (id: string) => navigate(`/mail/${id}`, { state: FROM_LIST })
+
+  const backToList = () => {
+    // Back to the list's own entry, so that the browser's back button then leaves the mail
+    if (location.state?.fromMailList) navigate(-1)
+    else navigate('/mail', { replace: true })
+  }
+
   const handleReplySent = useCallback(() => {
     // Pick up the sent message without replacing the conversation by a spinner
     loadData(true, true)
@@ -535,7 +539,7 @@ export function Mail() {
   )
 
   // New conversation search view
-  if (showNewConversation) {
+  if (showNewConversation && !selectedConversation) {
     return (
       <div className="mail-view">
         <div className="mail-header">
@@ -545,11 +549,7 @@ export function Mail() {
         </div>
         <NewConversationSearch
           conversations={conversations}
-          onSelect={(uid) => {
-            setShowNewConversation(false)
-            setSelectedConversation(uid)
-            navigate(`/mail/${uid}`, { replace: true })
-          }}
+          onSelect={openConversation}
           onCancel={() => setShowNewConversation(false)}
         />
       </div>
@@ -561,13 +561,7 @@ export function Mail() {
     return (
       <div className="mail-view">
         <div className="conv-header">
-          <button
-            className="conv-back"
-            onClick={() => {
-              setSelectedConversation(null)
-              navigate('/mail', { replace: true })
-            }}
-          >
+          <button className="back-arrow" onClick={backToList}>
             &larr;
           </button>
           <NodeImage
@@ -658,11 +652,7 @@ export function Mail() {
             <div
               key={conv.otherUserId}
               className="conv-entry"
-              onClick={() => {
-                setSelectedConversation(conv.otherUserId)
-                navigate(`/mail/${conv.otherUserId}`, { replace: true })
-                window.scrollTo(0, 0)
-              }}
+              onClick={() => openConversation(conv.otherUserId)}
             >
               <NodeImage
                 src={getImageUrl(conv.otherUserId)}
