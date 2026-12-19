@@ -8,7 +8,7 @@ import { CommentBody, CommentHeader } from '@/components/CommentParts'
 import { ExternalLinkIcon } from '@/components/ExternalLinkIcon'
 import { GiveKButton } from '@/components/GiveK'
 import { NodeLink } from '@/components/NodeLink'
-import { StickyBar } from '@/components/StickyBar'
+import { StickyBar, StickyBarTitle } from '@/components/StickyBar'
 
 interface NodeHeaderProps {
   node: NodeData
@@ -24,8 +24,6 @@ interface NodeHeaderProps {
 }
 
 const stopPropagation = (e: React.MouseEvent) => e.stopPropagation()
-
-const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' })
 
 function FilterButton({ onClick, active }: { onClick: () => void; active: boolean }) {
   return (
@@ -59,26 +57,6 @@ function StarButton({ starred, onClick }: { starred: boolean; onClick: () => voi
     >
       {starred ? '★' : '☆'}
     </button>
-  )
-}
-
-/** An arrow up, drawn: the ↑ character depends on the font of the device */
-function UpIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <line x1="12" y1="20" x2="12" y2="5" />
-      <polyline points="5 12 12 5 19 12" />
-    </svg>
   )
 }
 
@@ -139,14 +117,13 @@ export function NodeHeader({
       </div>
       <div ref={topLineEnd} />
       <StickyBar headerEnd={topLineEnd} label="Node">
-        <button className="sticky-bar-title" onClick={toTop} title="Back to the top">
-          <UpIcon />
+        <StickyBarTitle>
           {submission ? (
             <span>{node.name || `node ${node.id}`}</span>
           ) : (
             <span dangerouslySetInnerHTML={{ __html: node.nameHtml }} />
           )}
-        </button>
+        </StickyBarTitle>
         {filterButton}
         {starButton}
       </StickyBar>

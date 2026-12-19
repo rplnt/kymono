@@ -4,6 +4,7 @@ import type { Conversation } from '@/utils/mailConversations'
 import { getImageUrl } from '@/utils/parse'
 import { NodeImage } from '@/components/NodeImage'
 import { MailDate } from './MailDate'
+import { useNameClass } from './useNameClass'
 
 interface ConversationListProps {
   conversations: Conversation[]
@@ -15,6 +16,7 @@ interface ConversationListProps {
 /** The conversations, each with the start of its latest mail. */
 export function ConversationList({ conversations, userId, onOpen }: ConversationListProps) {
   const navigate = useNavigate()
+  const nameClass = useNameClass()
 
   if (conversations.length === 0) {
     return (
@@ -39,13 +41,15 @@ export function ConversationList({ conversations, userId, onOpen }: Conversation
           />
           <div className="conv-body">
             <div className="conv-top">
-              <span className="conv-name">{conv.otherUserName}</span>
-              {conv.hasUnread && <span className="comment-badge comment-new">NEW</span>}
+              <span className={`conv-name mail-name${nameClass(conv.otherUserId)}`}>
+                {conv.otherUserName}
+              </span>
               <MailDate timestamp={conv.lastMessage.timestamp} />
+              {conv.hasUnread && <span className="comment-badge comment-new">NEW</span>}
             </div>
+            {/* What they wrote is theirs, the row being theirs: only the reader's own is said */}
             <div className="conv-preview">
-              {conv.lastMessage.fromId === userId ? 'you' : conv.lastMessage.fromName}
-              {': '}
+              {conv.lastMessage.fromId === userId && <span className="conv-you">you: </span>}
               {stripHtml(conv.lastMessage.text)}
             </div>
           </div>

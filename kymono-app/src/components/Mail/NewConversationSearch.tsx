@@ -4,6 +4,7 @@ import { fetchPeopleData } from '@/utils'
 import type { Conversation } from '@/utils/mailConversations'
 import { suggestUsers } from '@/utils/userSuggestions'
 import { UserSuggestions } from '@/components/UserSuggestions'
+import { BackButton, MailTopRow } from './MailTopRow'
 
 // How many people the search for someone to write to offers at once
 const MAX_RECIPIENTS = 15
@@ -67,10 +68,8 @@ export function NewConversationSearch({
 
   return (
     <div className="new-conv-search">
-      <div className="new-conv-header">
-        <button className="back-arrow" onClick={onCancel}>
-          &larr;
-        </button>
+      <MailTopRow>
+        <BackButton onClick={onCancel} />
         <input
           ref={inputRef}
           className="new-conv-input input-surface"
@@ -84,7 +83,7 @@ export function NewConversationSearch({
           }}
           placeholder={loadingPeople ? 'Loading people...' : 'Search by login or name...'}
         />
-      </div>
+      </MailTopRow>
       <UserSuggestions users={suggestions} active={0} onPick={(user) => onSelect(user.userId)} />
       {query.trim() && suggestions.length === 0 && !loadingPeople && (
         <div className="new-conv-empty">No matches</div>

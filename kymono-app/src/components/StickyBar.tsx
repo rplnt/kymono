@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
+import { useGoneUnder } from '@/utils/useGoneUnder'
 
 interface StickyBarProps {
   /** Where the page's own header ends: the bar is shown once that has gone under the menu */
@@ -18,30 +19,7 @@ interface StickyBarProps {
 export function StickyBar({ headerEnd, label, children }: StickyBarProps) {
   const [enabled] = useConfigValue<boolean>(CONFIG_PATHS.STICKY_HEADERS)
   const bar = useRef<HTMLDivElement>(null)
-  const [shown, setShown] = useState(false)
-
-  useEffect(() => {
-    if (!enabled) return
-    let frame = 0
-    const check = () => {
-      frame = 0
-      if (!headerEnd.current || !bar.current) return
-      // The bar's top is where the menu ends, whether full, flattened or at the bottom
-      const covered = parseFloat(getComputedStyle(bar.current).top) || 0
-      setShown(headerEnd.current.getBoundingClientRect().top < covered)
-    }
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(check)
-    }
-    schedule()
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-    }
-  }, [enabled, headerEnd])
+  const shown = useGoneUnder(headerEnd, bar, !!enabled)
 
   if (!enabled) return null
   return (
@@ -55,5 +33,37 @@ export function StickyBar({ headerEnd, label, children }: StickyBarProps) {
     >
       <div className="sticky-bar-inner">{children}</div>
     </div>
+  )
+}
+
+const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' })
+
+/** An arrow up, drawn: the ↑ character depends on the font of the device */
+function UpIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <line x1="12" y1="20" x2="12" y2="5" />
+      <polyline points="5 12 12 5 19 12" />
+    </svg>
+  )
+}
+
+/** The bar's title, after an arrow up: it takes the reader back to the top of the page */
+export function StickyBarTitle({ children }: { children: ReactNode }) {
+  return (
+    <button className="sticky-bar-title" onClick={toTop} title="Back to the top">
+      <UpIcon />
+      {children}
+    </button>
   )
 }

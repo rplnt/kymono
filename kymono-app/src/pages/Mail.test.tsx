@@ -32,7 +32,7 @@ const conversation = (name: string) => screen.getByText(name).closest('.conv-ent
 // Showing the site's mail node is what makes the server mark mail read
 const MAIL_NODE_PAGE = `/id/${config.mailNodeId}/${config.templates.mail}`
 const backToList = async () => {
-  await userEvent.click(document.querySelector('.back-arrow') as HTMLElement)
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
   await waitFor(() => expect(window.location.hash).toBe('#/mail'))
   await screen.findByText('new mail')
 }
@@ -52,8 +52,9 @@ describe('Mail page', () => {
 
     const names = Array.from(document.querySelectorAll('.conv-name')).map((el) => el.textContent)
     expect(names).toEqual(['bob', 'alice'])
-    expect(within(conversation('alice')).getByText(/alice: newer/)).toBeInTheDocument()
-    expect(within(conversation('bob')).getByText(/you: to bob/)).toBeInTheDocument()
+    // Their own mail is theirs, the row being theirs: only the reader's is said to be theirs
+    expect(within(conversation('alice')).getByText('newer')).toBeInTheDocument()
+    expect(conversation('bob').querySelector('.conv-preview')).toHaveTextContent('you: to bob')
   })
 
   describe('history', () => {

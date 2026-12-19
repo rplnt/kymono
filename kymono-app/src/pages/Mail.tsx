@@ -8,7 +8,13 @@ import { useMail } from '@/utils/useMail'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import { LoadError } from '@/components/LoadError'
 import { LoadNextPage } from '@/components/LoadNextPage'
-import { ConversationList, ConversationView, NewConversationSearch } from '@/components/Mail'
+import {
+  ConversationList,
+  ConversationView,
+  MailTopRow,
+  NewConversationSearch,
+  ReloadButton,
+} from '@/components/Mail'
 import { config } from '@/config'
 
 /** Marks the history entry of a conversation opened from the list, which is then one step back */
@@ -100,12 +106,6 @@ export function Mail() {
       </a>
     </div>
   )
-  const reloadButton = (
-    <button className="mail-reload" onClick={mail.startOver} title="Reload">
-      ↻
-    </button>
-  )
-
   if (selectedConversation) {
     return (
       <ConversationView
@@ -137,7 +137,6 @@ export function Mail() {
   if (showNewConversation) {
     return (
       <div className="mail-view">
-        <div className="mail-header">{reloadButton}</div>
         <NewConversationSearch
           conversations={mail.conversations}
           onSelect={openConversation}
@@ -149,12 +148,12 @@ export function Mail() {
 
   return (
     <div className="mail-view">
-      <div className="mail-header">
+      <MailTopRow>
         <button className="btn-outline btn-small" onClick={() => setShowNewConversation(true)}>
           new mail
         </button>
-        {reloadButton}
-      </div>
+        <ReloadButton onClick={mail.startOver} />
+      </MailTopRow>
       <ConversationList
         conversations={mail.conversations}
         userId={userId}

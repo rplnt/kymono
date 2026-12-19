@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockBackend } from '@/test/mockBackend'
-import { nodeResponse } from '@/test/fixtures'
+import { nodeResponse, rawMail } from '@/test/fixtures'
 import { renderApp, setStoredConfig } from '@/test/render'
 
 // jsdom has no layout. The test says where the node's top line (in parent, filter, star)
@@ -98,5 +98,44 @@ describe('the sticky bar of a node', () => {
     topLineAt(-100)
     await waitFor(() => expect(bar()).not.toBeNull())
     expect(within(bar()!).getByRole('button', { name: 'A submission' })).toBeInTheDocument()
+  })
+})
+
+describe('the top row of the mail', () => {
+  const openConversation = async () => {
+    mockBackend({
+      mail: [
+        rawMail({
+          mail_from: '2000',
+          mail_from_name: 'alice',
+          mail_to: '1000',
+          mail_to_name: 'me',
+        }),
+      ],
+    })
+    renderApp('/mail/2000')
+    await screen.findByText('alice', { selector: '.conv-header-name' })
+  }
+  const row = () => document.querySelector('.mail-top') as HTMLElement
+
+  it('stays where it is when the option is off', async () => {
+    setStoredConfig({ 'global.stickyHeaders': false })
+    await openConversation()
+    topLineAt(-100)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(row()).not.toHaveClass('sticky')
+    expect(row()).not.toHaveClass('pinned')
+  })
+
+  it('is kept under the menu, a line under it once the mail goes on beneath it', async () => {
+    await openConversation()
+    expect(row()).toHaveClass('sticky')
+    expect(row()).not.toHaveClass('pinned')
+    topLineAt(-100)
+    await waitFor(() => expect(row()).toHaveClass('pinned'))
+    topLineAt(200)
+    await waitFor(() => expect(row()).not.toHaveClass('pinned'))
+    // No second bar: the row is it
+    expect(screen.queryByRole('region', { name: 'Conversation' })).toBeNull()
   })
 })

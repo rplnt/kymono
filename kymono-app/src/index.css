@@ -2287,18 +2287,22 @@ a {
 .comment-author:hover {
   color: var(--color-text-secondary);
 }
-.comment-author.is-friend {
+.comment-author.is-friend,
+.mail-name.is-friend {
   color: var(--color-friend);
   text-shadow: 0 0 6px var(--color-friend-glow);
 }
-.comment-author.is-friend:hover {
+.comment-author.is-friend:hover,
+.mail-name.is-friend:hover {
   color: var(--color-friend);
   opacity: 0.8;
 }
-.comment-author.is-self {
+.comment-author.is-self,
+.mail-name.is-self {
   text-shadow: 0 0 6px var(--color-self-glow);
 }
-.comment-author.is-self:hover {
+.comment-author.is-self:hover,
+.mail-name.is-self:hover {
   opacity: 0.8;
 }
 
@@ -2855,27 +2859,99 @@ a {
   max-width: var(--content-max-width);
 }
 
-.mail-header {
+/* The row on top: the way back, who the mail is with, what can be done */
+.mail-top {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-2);
+  gap: var(--space-2);
+  min-height: 40px;
+  margin-bottom: var(--space-3);
+  font-size: var(--font-size-sm);
 }
 
-.mail-reload {
-  margin-left: auto;
+/* Kept under the menu (an option), across the page: the mail goes on beneath it, not beside */
+.mail-top.sticky {
+  position: sticky;
+  top: var(--menu-cover);
+  z-index: 85;
+  margin-left: calc(-1 * var(--content-padding));
+  margin-right: calc(-1 * var(--content-padding));
+  padding: 0 var(--content-padding);
+  background: var(--color-bg);
+  border-bottom: 1px solid transparent;
+  transition:
+    top var(--transition-normal),
+    border-color var(--transition-fast);
+}
+
+.mail-top.pinned {
+  border-bottom-color: var(--color-bg-surface);
+}
+
+.mail-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  /* Not `height`: the reset of form elements under #root sets that */
+  min-height: 36px;
+  padding: 0;
   background: none;
   border: none;
   color: var(--color-text-muted);
-  font-size: 1.5em;
-  line-height: 1;
   cursor: pointer;
-  padding: 0;
 }
 
-.mail-reload:hover {
+.mail-icon-btn:hover {
   color: var(--color-phosphor);
+}
+
+.mail-back {
+  width: 28px;
+  margin-left: -6px;
+  color: var(--color-text-secondary);
+}
+
+/* The icon itself stays at the edge of the row */
+.mail-reload {
+  margin-left: auto;
+  margin-right: -11px;
+}
+
+.mail-top-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-soft);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.conv-header-name {
+  font-weight: 500;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.new-conv-input {
+  flex: 1;
+}
+
+.new-conv-search .user-suggestion-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+.mail-name {
+  color: var(--color-text-primary);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mail-name:hover {
+  color: var(--color-text-secondary);
 }
 
 .mail-list {
@@ -2883,44 +2959,74 @@ a {
   flex-direction: column;
 }
 
+/* A conversation, and a mail in one: a big picture beside two lines, as in a comment */
+.conv-entry,
 .mail-entry {
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-bg-surface);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+/* What is under the pointer shows past the text, which stays in line with the page */
+.conv-entry {
+  margin: 0 calc(-1 * var(--space-2)) var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-soft);
+  cursor: pointer;
+}
+
+.conv-entry:hover {
+  background: var(--color-bg-elevated);
 }
 
 .mail-avatar {
   width: 32px;
   height: 32px;
-  border-radius: 2px;
+  border-radius: var(--radius-soft);
   flex-shrink: 0;
   cursor: pointer;
+  background: var(--color-bg-surface);
 }
 
-.mail-from,
-.mail-to {
-  color: var(--color-text-primary);
-  text-decoration: none;
+.conv-body,
+.mail-main {
+  flex: 1;
+  min-width: 0;
 }
 
-.mail-from:hover,
-.mail-to:hover {
-  color: var(--color-text-secondary);
-}
-
-.mail-arrow {
-  color: var(--color-text-muted);
+.conv-top,
+.mail-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .mail-date {
   color: var(--color-text-muted);
-  margin-left: auto;
+  font-size: var(--font-size-xs);
+}
+
+.conv-preview {
+  margin-top: 1px;
+  font-size: var(--font-size-sm);
+  color: var(--color-phosphor);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conv-you {
+  color: var(--color-text-muted);
 }
 
 .mail-body {
+  margin-top: 1px;
   font-size: var(--font-size-sm);
   color: var(--color-phosphor);
-  padding-left: 36px;
-  margin-top: 2px;
   line-height: var(--line-height-normal);
   /* A long address would otherwise widen the whole page */
   overflow-wrap: anywhere;
@@ -2953,85 +3059,18 @@ a {
 }
 
 .mail-since {
-  padding: 0 var(--space-4);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
 
-/* Conversation list */
-.conv-entry {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-bg-surface);
-  cursor: pointer;
-}
-
-.conv-entry:hover {
-  background: var(--color-bg-surface);
-}
-
-.conv-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.conv-top {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.conv-name {
-  color: var(--color-text-primary);
-  font-weight: 600;
-}
-
-.conv-preview {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: 2px;
-}
-
-/* Conversation detail header */
-.conv-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-}
-
-.back-arrow {
-  background: none;
-  border: none;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-lg);
-  cursor: pointer;
-  padding: 0 var(--space-1);
-}
-
-.back-arrow:hover {
-  color: var(--color-phosphor);
-}
-
-.conv-header-name {
-  color: var(--color-text-primary);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.conv-header-name:hover {
-  color: var(--color-text-secondary);
+/* In line with the mail, not indented as under a module of Home */
+.mail-view .btn-show-more {
+  padding-left: 0;
 }
 
 /* Reply form */
 .mail-reply-form {
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-bg-surface);
+  margin-bottom: var(--space-4);
 }
 
 .mail-reply-textarea {
@@ -3048,26 +3087,6 @@ a {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--space-1);
-}
-
-.new-conv-search {
-  padding: 0 var(--space-4);
-}
-
-.new-conv-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-.new-conv-input {
-  flex: 1;
-}
-
-.new-conv-search .user-suggestion-avatar {
-  width: 32px;
-  height: 32px;
 }
 
 /* ============================================================
