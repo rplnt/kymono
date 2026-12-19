@@ -1,4 +1,8 @@
+import { useRef } from 'react'
 import { Link } from 'react-router-dom'
+import { useConfigValue } from '@/contexts'
+import { CONFIG_PATHS } from '@/config'
+import { useGoneUnder } from '@/utils/useGoneUnder'
 
 /** What every home module takes */
 export interface ModuleProps {
@@ -29,19 +33,42 @@ export function HomeModule({
   onReload,
   children,
 }: HomeModuleProps) {
+  // With the sticky headers on, the header is kept on top while its module scrolls under the
+  // menu; tapped there, it takes the reader back to where the module starts
+  const [sticky] = useConfigValue<boolean>(CONFIG_PATHS.STICKY_HEADERS)
+  const moduleRef = useRef<HTMLDivElement>(null)
+  const header = useRef<HTMLDivElement>(null)
+  const pinned = useGoneUnder(moduleRef, header, !!sticky)
+
+  const backToStart = () => {
+    if (!moduleRef.current || !header.current) return
+    const covered = parseFloat(getComputedStyle(header.current).top) || 0
+    const top = moduleRef.current.getBoundingClientRect().top + window.scrollY - covered
+    window.scrollTo({ top, behavior: 'smooth' })
+  }
+
   return (
-    <div className="home-module">
-      <div className="module-header">
+    <div ref={moduleRef} className="home-module">
+      <div
+        ref={header}
+        className={`module-header${sticky ? ' sticky' : ''}${pinned ? ' pinned' : ''}`}
+        onClick={pinned ? backToStart : undefined}
+      >
         <span className="module-header-stub" />
         {slug ? (
-          <Link to={`/module/${slug}`} className="module-title module-title-link">
+          <Link
+            to={`/module/${slug}`}
+            className="module-title module-title-link"
+            // Pinned, the header is the way back up, not to the module's page
+            onClick={(e) => pinned && e.preventDefault()}
+          >
             {title}
           </Link>
         ) : (
           <span className="module-title">{title}</span>
         )}
         <span className="module-header-line" />
-        <button className="module-reload" onClick={onReload} title="Reload">
+        <button className="module-reload" onClick={onReload} title="Reload" inert={pinned}>
           ↻
         </button>
       </div>

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { RefObject } from 'react'
+import { useScrollCheck } from './useScrollCheck'
 
 /**
  * Whether `mark` has gone under the menu, while `enabled`: whether it is above the top that
@@ -12,28 +13,10 @@ export function useGoneUnder(
   enabled: boolean
 ): boolean {
   const [gone, setGone] = useState(false)
-
-  useEffect(() => {
-    if (!enabled) return
-    let frame = 0
-    const check = () => {
-      frame = 0
-      if (!mark.current || !kept.current) return
-      const covered = parseFloat(getComputedStyle(kept.current).top) || 0
-      setGone(mark.current.getBoundingClientRect().top < covered)
-    }
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(check)
-    }
-    schedule()
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-    }
-  }, [enabled, mark, kept])
-
+  useScrollCheck(() => {
+    if (!mark.current || !kept.current) return
+    const covered = parseFloat(getComputedStyle(kept.current).top) || 0
+    setGone(mark.current.getBoundingClientRect().top < covered)
+  }, enabled)
   return enabled && gone
 }

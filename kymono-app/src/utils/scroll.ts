@@ -5,8 +5,8 @@ export function menuHeight(): number {
   return cssPx(document.documentElement, '--menu-height') || 56
 }
 
-/** How much of the top of the page the menu covers: none when it is at the bottom */
-function topInset(): number {
+/** What covers the top of the page: the menu (none when it is at the bottom), a sticky bar */
+export function topInset(): number {
   const inset = cssPx(
     document.getElementById('main-menu') ?? document.documentElement,
     '--top-inset'
@@ -20,4 +20,9 @@ function topInset(): number {
 export function scrollToElement(el: Element): void {
   const top = el.getBoundingClientRect().top + window.scrollY - topInset() - 8
   window.scrollTo({ top, behavior: 'smooth' })
+}
+
+/** Smooth-scroll back to the top of the page */
+export function scrollToTop(): void {
+  window.scrollTo({ top: 0, behavior: 'smooth' })
 }

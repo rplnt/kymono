@@ -650,6 +650,51 @@ a {
   text-overflow: ellipsis;
 }
 
+/* The bar as a home module's header: its own line is what sets it off */
+.sticky-bar:has(.sticky-bar-sections) {
+  border-bottom-color: transparent;
+}
+
+.sticky-bar-sections {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  font-size: var(--font-size-xs);
+}
+
+#root .sticky-bar-section {
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* Where the reader is */
+#root .sticky-bar-section:last-of-type {
+  color: var(--color-text-secondary);
+}
+
+#root .sticky-bar-section:hover {
+  color: var(--color-text-primary);
+}
+
+.sticky-bar-sep {
+  color: var(--color-text-muted);
+}
+
+.sticky-bar-sections .module-header-line {
+  min-width: var(--space-4);
+}
+
 .sticky-bar .node-filter-btn,
 .sticky-bar .star-btn {
   display: flex;
@@ -1194,7 +1239,8 @@ a {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-2);
-  overflow: hidden;
+  /* Not \`hidden\`: that would keep the modules' headers from staying on top */
+  overflow: clip;
 }
 
 .home-grid > .home-module {
@@ -1217,6 +1263,23 @@ a {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) 0;
+}
+
+/* Kept on top while its module scrolls under the menu (an option); tapped, it goes back up */
+.module-header.sticky {
+  position: sticky;
+  top: var(--menu-cover);
+  z-index: 80;
+  background: var(--color-bg);
+  transition: top var(--transition-normal);
+}
+
+.module-header.pinned {
+  cursor: pointer;
+}
+
+.module-header.pinned .module-reload {
+  visibility: hidden;
 }
 
 .module-header-stub {
@@ -2693,6 +2756,20 @@ a {
   align-items: baseline;
   gap: var(--space-2);
   text-align: left;
+}
+
+/* Back from a page about a node (its stats, its K) to the node */
+.back-arrow {
+  background: none;
+  border: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-lg);
+  cursor: pointer;
+  padding: 0 var(--space-1);
+}
+
+.back-arrow:hover {
+  color: var(--color-phosphor);
 }
 
 .node-title h1 {

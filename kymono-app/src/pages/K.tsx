@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useRef } from 'react'
 import type { KItem } from '@/types'
 import { useConfigValue } from '@/contexts'
 import { fetchKData, fetchLastKData, fetchNodeK } from '@/utils'
@@ -6,6 +6,8 @@ import { useTitle } from '@/utils/useTitle'
 import { useHistoryState } from '@/utils/useHistoryState'
 import { config, CONFIG_PATHS } from '@/config'
 import { KList } from '@/components/KList'
+import { StickyBar, StickyBarSections } from '@/components/StickyBar'
+import { scrollToTop } from '@/utils/scroll'
 
 type KTab = 'k' | '1h' | '1d' | '1w'
 
@@ -35,6 +37,9 @@ export function K() {
     [activeTab]
   )
 
+  const tabsEnd = useRef<HTMLDivElement>(null)
+  const tabLabel = TABS.find((tab) => tab.id === activeTab)?.label
+
   const tabBar = (
     <div className="k-tabs">
       {TABS.map((tab, i) => (
@@ -60,7 +65,20 @@ export function K() {
       listKey={activeTab}
       fetchFirst={fetchTab}
       fetchPage={fetchMoreK}
-      top={tabBar}
+      top={
+        <>
+          {tabBar}
+          <div ref={tabsEnd} />
+          <StickyBar headerEnd={tabsEnd} label="K">
+            <StickyBarSections
+              sections={[
+                { label: 'K', onClick: scrollToTop },
+                ...(activeTab !== 'k' ? [{ label: tabLabel, onClick: scrollToTop }] : []),
+              ]}
+            />
+          </StickyBar>
+        </>
+      }
       failure="Failed to load K data"
       errorText=":("
       refresh={{ force: true }}
