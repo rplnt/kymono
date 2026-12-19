@@ -10,7 +10,7 @@ import { isNodePath } from '@/utils/nodePath'
 import { setTitleMailCount } from '@/utils/useTitle'
 import { useScrollRestoration } from '@/utils/useScrollRestoration'
 import { useMenuState } from '@/utils/useMenuState'
-import { useViewportFitCover } from '@/utils/viewport'
+import { usePageThemeColor, useViewportFitCover } from '@/utils/viewport'
 import { useImageTap } from '@/components/ImageViewer/useImageTap'
 
 export function Layout() {
@@ -37,6 +37,7 @@ export function Layout() {
     : { full: '', compact: 'menu-compact', hidden: 'menu-hidden' }[menuState]
   // At the bottom the menu has to keep clear of the home indicator, which the page then reaches
   useViewportFitCover(menuBottom)
+  usePageThemeColor(menuBottom)
   const imageOverlay = useImageTap(imageTap)
   const imageTapClass = { viewer: 'zoomable-images', menu: 'image-menu-images', off: '' }[imageTap]
 

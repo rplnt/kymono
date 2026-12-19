@@ -319,7 +319,7 @@ a {
   white-space: nowrap;
 }
 
-/* Darker than the letter. On the open page's button it is as dark as the letter there. */
+/* Darker than the letter. On the open page's button it is green, like the letter there. */
 .btn-menu:not(.active) .menu-word {
   color: var(--color-text-muted);
 }
@@ -347,10 +347,17 @@ a {
   }
 }
 
+/* The open page's button: its letter lights up. No fill, which would run on into the phone's
+   edge with the menu at the bottom. */
 .btn-menu.active,
 .btn-menu.active:hover {
-  color: var(--color-bg);
-  background: var(--color-phosphor);
+  color: var(--color-phosphor);
+  background: transparent;
+}
+
+.btn-menu.active .menu-letter {
+  color: var(--color-phosphor-bright);
+  text-shadow: 0 0 12px var(--color-phosphor);
 }
 
 .btn-menu.active::after,
@@ -523,6 +530,11 @@ a {
 
 .menu-bottom .pad {
   height: calc(var(--space-2) + env(safe-area-inset-top, 0px));
+}
+
+/* Nothing over the page's top then: a node's header goes as close to it as a sticky bar */
+.menu-bottom .node-parent-ref {
+  margin-top: calc(-1 * var(--space-2));
 }
 
 .menu-bottom #app {

@@ -51,7 +51,7 @@ const bar = () => screen.queryByRole('region', { name: 'Node' })
 
 describe('the sticky bar of a node', () => {
   it('is not there when the option is off', async () => {
-    setStoredConfig({ 'node.progressiveComments': false })
+    setStoredConfig({ 'global.stickyHeaders': false, 'node.progressiveComments': false })
     await open()
     topLineAt(-100)
     await new Promise((r) => setTimeout(r, 50))

@@ -19,3 +19,27 @@ export function useViewportFitCover(enabled: boolean): void {
     }
   }, [enabled])
 }
+
+/**
+ * Make the browser's colour for the screen's edges (`theme-color`) the page's background
+ * while `enabled`, instead of the menu's: with the menu at the bottom, the top is page.
+ */
+export function usePageThemeColor(enabled: boolean): void {
+  useEffect(() => {
+    if (!enabled) return
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim()
+    let meta = document.querySelector('meta[name="theme-color"]')
+    const added = !meta
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.setAttribute('name', 'theme-color')
+      document.head.appendChild(meta)
+    }
+    const before = meta.getAttribute('content')
+    meta.setAttribute('content', bg || '#000000')
+    return () => {
+      if (added) meta.remove()
+      else if (before != null) meta.setAttribute('content', before)
+    }
+  }, [enabled])
+}
