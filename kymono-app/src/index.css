@@ -56,6 +56,8 @@
   /* Where the menu's capitals start, and how tall they are: the hamburger goes by them */
   --menu-letter-top: 13px;
   --menu-letter-height: 20px;
+  /* Flattened: the words alone, a little bigger */
+  --font-size-menu-word-compact: 12px;
 
   --line-height-tight: 1.2;
   --line-height-normal: 1.5;
@@ -77,6 +79,11 @@
 
   /* Layout */
   --menu-height: 56px;
+  --menu-height-compact: 28px;
+  /* How tall the menu is: less when flattened */
+  --menu-inset: var(--menu-height);
+  /* What it covers of the top of the page: nothing when it is at the bottom */
+  --top-inset: var(--menu-height);
   --content-max-width: 1200px;
   --content-padding: var(--space-4);
 
@@ -98,6 +105,8 @@
     --menu-letter-top: 11px;
     --menu-letter-height: 18px;
     --menu-height: 48px;
+    --font-size-menu-word-compact: 11px;
+    --menu-height-compact: 26px;
     --content-padding: var(--space-3);
   }
 }
@@ -226,7 +235,8 @@ a {
   right: 0;
   display: flex;
   align-items: stretch;
-  height: var(--menu-height);
+  height: var(--menu-inset);
+  transition: height var(--transition-normal);
   background: var(--color-bg-menu);
   border-bottom: 1px solid var(--color-phosphor-dim);
   list-style: none;
@@ -409,11 +419,133 @@ a {
   }
 }
 
+/* Flattened while the reader scrolls down or types (an option): the letters shrink away
+   and the words stay, centred in the lower bar. The spacer keeps its height, so the page
+   does not move. */
+.menu-compact {
+  --menu-inset: var(--menu-height-compact);
+  --top-inset: var(--menu-height-compact);
+}
+
+.menu-letter,
+.menu-word,
+.hamburger-icon,
+.menu-star-link {
+  transition:
+    font-size var(--transition-normal),
+    opacity var(--transition-normal),
+    height var(--transition-normal),
+    margin var(--transition-normal),
+    border-width var(--transition-normal);
+}
+
+.menu-compact .btn-menu {
+  gap: 0;
+  /* The word's capitals in the middle of the bar */
+  padding-top: calc((var(--menu-height-compact) - 0.73 * var(--font-size-menu-word-compact)) / 2);
+}
+
+.menu-compact .menu-letter {
+  font-size: 0;
+  opacity: 0;
+}
+
+.menu-compact .menu-word {
+  font-size: var(--font-size-menu-word-compact);
+}
+
+/* As tall as the words' capitals: three thin bars */
+.menu-compact .hamburger-icon {
+  height: calc(0.73 * var(--font-size-menu-word-compact));
+  margin-top: 0;
+  border-width: 2px 0;
+  background-size: 100% 2px;
+}
+
+.menu-compact .menu-star-link {
+  font-size: var(--font-size-base);
+}
+
+/* A dot: a count would cover the word. The count is back with the whole menu. */
+.menu-compact .menu-badge {
+  top: 3px;
+  min-width: 0;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  font-size: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #main-menu,
+  #main-menu * {
+    transition: none;
+  }
+}
+
+/* The menu at the bottom (an option), clear of the home indicator. The page reaches the
+   edges of the screen then (viewport-fit=cover), so it keeps clear of the notch itself. */
+.menu-bottom {
+  --top-inset: 0px;
+  padding-bottom: calc(var(--menu-height) + env(safe-area-inset-bottom, 0px));
+}
+
+.menu-bottom #main-menu {
+  top: auto;
+  bottom: 0;
+  height: calc(var(--menu-inset) + env(safe-area-inset-bottom, 0px));
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  border-bottom: none;
+  border-top: 1px solid var(--color-phosphor-dim);
+}
+
+.menu-bottom .btn-menu::after {
+  top: 0;
+  bottom: auto;
+}
+
+.menu-bottom .pad {
+  height: calc(var(--space-2) + env(safe-area-inset-top, 0px));
+}
+
+.menu-bottom #app {
+  padding-left: max(var(--content-padding), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--content-padding), env(safe-area-inset-right, 0px));
+}
+
+.menu-bottom .side-panel-overlay,
+.menu-bottom .side-panel {
+  top: 0;
+  bottom: calc(var(--menu-height) + env(safe-area-inset-bottom, 0px));
+}
+
+.menu-bottom .side-panel {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+/* The menu is under it, and clear of the home indicator already */
+.menu-bottom .side-panel-footer {
+  padding-bottom: var(--space-2);
+}
+
+/* While typing with an on-screen keyboard: under it the menu would only get in the way */
+.menu-hidden #main-menu {
+  display: none;
+}
+
 /* Spacer below fixed menu */
 .pad {
   display: block;
   height: calc(var(--menu-height) + var(--space-1));
   visibility: hidden;
+}
+
+/* Empty space after the page, so that what is at its end can be scrolled up from the
+   bottom edge of the screen, which is hard to tap */
+.page-end {
+  height: clamp(64px, 15vh, 160px);
 }
 
 /* ============================================================
@@ -2987,7 +3119,7 @@ a {
    the keyboard and the users offered both have room below it */
 .filter-modal-backdrop {
   align-items: flex-start;
-  padding: calc(var(--menu-height) + var(--space-3)) var(--content-padding) 0;
+  padding: calc(var(--top-inset) + var(--space-3)) var(--content-padding) 0;
 }
 
 .filter-modal {

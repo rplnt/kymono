@@ -34,6 +34,18 @@ const settingsConfig: ConfigJson = {
           value: ['wide', 'narrow'],
         },
         {
+          name: 'menuPosition',
+          description: 'Menu position',
+          type: 'enum',
+          value: ['top', 'bottom'],
+        },
+        {
+          name: 'menuShrink',
+          description: 'Shrink menu on scroll',
+          type: 'boolean',
+          value: d(CONFIG_PATHS.MENU_SHRINK),
+        },
+        {
           name: 'defaultScreen',
           description: 'Screen to show when KyMoNo is started',
           type: 'enum',

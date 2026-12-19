@@ -2,8 +2,12 @@ import { useEffect } from 'react'
 
 const BOTTOM_MARGIN_PX = 100
 
+/** The empty space after the page, which is not part of the list */
+const pageEndSpace = () => document.querySelector('.page-end')?.getBoundingClientRect().height ?? 0
+
 const nearBottom = () =>
-  window.innerHeight + window.scrollY >= document.body.offsetHeight - BOTTOM_MARGIN_PX
+  window.innerHeight + window.scrollY >=
+  document.body.offsetHeight - pageEndSpace() - BOTTOM_MARGIN_PX
 
 /**
  * Reveal more of a long list as the reader approaches the end of the page: on

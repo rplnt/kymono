@@ -4,11 +4,13 @@ import { Menu } from './Menu'
 import { SidePanel } from './SidePanel'
 import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
-import type { ImageTapMode, PageWidth } from '@/config'
+import type { ImageTapMode, MenuPosition, PageWidth } from '@/config'
 import { startMailChecker, startRepliesChecker, watchNewReplies } from '@/utils'
 import { isNodePath } from '@/utils/nodePath'
 import { setTitleMailCount } from '@/utils/useTitle'
 import { useScrollRestoration } from '@/utils/useScrollRestoration'
+import { useMenuState } from '@/utils/useMenuState'
+import { useViewportFitCover } from '@/utils/viewport'
 import { useImageTap } from '@/components/ImageViewer/useImageTap'
 
 export function Layout() {
@@ -25,6 +27,16 @@ export function Layout() {
   const [hideMood] = useConfigValue<boolean>(CONFIG_PATHS.NODE_HIDE_MOOD)
   const [imageTap] = useConfigValue<ImageTapMode>(CONFIG_PATHS.IMAGE_TAP)
   const [pageWidth] = useConfigValue<PageWidth>(CONFIG_PATHS.PAGE_WIDTH)
+  const [menuPosition] = useConfigValue<MenuPosition>(CONFIG_PATHS.MENU_POSITION)
+  const [menuShrink] = useConfigValue<boolean>(CONFIG_PATHS.MENU_SHRINK)
+  const menuBottom = menuPosition === 'bottom'
+  const menuState = useMenuState({ shrink: menuShrink, bottom: menuBottom })
+  // The side panel opens from the menu: with it open, the menu stays whole
+  const menuClass = sidePanelOpen
+    ? ''
+    : { full: '', compact: 'menu-compact', hidden: 'menu-hidden' }[menuState]
+  // At the bottom the menu has to keep clear of the home indicator, which the page then reaches
+  useViewportFitCover(menuBottom)
   const imageOverlay = useImageTap(imageTap)
   const imageTapClass = { viewer: 'zoomable-images', menu: 'image-menu-images', off: '' }[imageTap]
 
@@ -69,7 +81,7 @@ export function Layout() {
 
   return (
     <div
-      className={`${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''} ${imageTapClass ?? ''} ${pageWidth === 'narrow' ? 'narrow-pages' : ''}`}
+      className={`${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''} ${imageTapClass ?? ''} ${pageWidth === 'narrow' ? 'narrow-pages' : ''} ${menuBottom ? 'menu-bottom' : ''} ${menuClass}`}
     >
       <Menu
         onToggleSidePanel={toggleSidePanel}
@@ -87,6 +99,8 @@ export function Layout() {
       <main id="app">
         <Outlet />
       </main>
+      {/* With the menu at the bottom, the space under it does this */}
+      {!menuBottom && <div className="page-end" />}
       {imageOverlay}
     </div>
   )

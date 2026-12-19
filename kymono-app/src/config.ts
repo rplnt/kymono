@@ -118,6 +118,8 @@ export const CONFIG_PATHS = {
   RESPONSIVE_IMAGES: 'global.responsiveImages',
   IMAGE_TAP: 'global.imageTap',
   PAGE_WIDTH: 'global.pageWidth',
+  MENU_POSITION: 'global.menuPosition',
+  MENU_SHRINK: 'global.menuShrink',
   HOT_NODES_ENABLED: 'home.hotNodesEnabled',
   HOT_NODES_ORDER: 'home.hotNodesOrder',
   HOT_NODES_MENU: 'home.hotNodesMenu',
@@ -130,6 +132,9 @@ export const CONFIG_PATHS = {
 
 /** How wide the pages are on a large screen: the whole column, or a narrower one centred */
 export type PageWidth = 'wide' | 'narrow'
+
+/** Where the main menu is: over the page, or under it, in reach of the thumb */
+export type MenuPosition = 'top' | 'bottom'
 
 /** What a tap on an image in user-authored content does */
 export type ImageTapMode = 'viewer' | 'menu' | 'off'
@@ -154,6 +159,8 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = {
   [CONFIG_PATHS.RESPONSIVE_IMAGES]: true,
   [CONFIG_PATHS.IMAGE_TAP]: 'viewer',
   [CONFIG_PATHS.PAGE_WIDTH]: 'wide',
+  [CONFIG_PATHS.MENU_POSITION]: 'top',
+  [CONFIG_PATHS.MENU_SHRINK]: false,
   [CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED]: true,
   [CONFIG_PATHS.QUICK_BOOKMARKS_MENU]: false,
   [CONFIG_PATHS.MPN_ENABLED]: true,
