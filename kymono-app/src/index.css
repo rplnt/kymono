@@ -1,6 +1,19 @@
 /* ============================================================
    Design Tokens (CSS Custom Properties)
    ============================================================ */
+/* Lengths, so that the page's script reads them in px whatever they are made of */
+@property --menu-cover {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --top-inset {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 :root {
   /* Colors */
   --color-bg: #000000;
@@ -83,7 +96,10 @@
   /* How tall the menu is: less when flattened */
   --menu-inset: var(--menu-height);
   /* What it covers of the top of the page: nothing when it is at the bottom */
-  --top-inset: var(--menu-height);
+  --menu-cover: var(--menu-height);
+  /* What is in the way of a spot scrolled to: the menu, and a page's sticky bar */
+  --top-inset: var(--menu-cover);
+  --sticky-bar-height: 34px;
   --content-max-width: 1200px;
   --content-padding: var(--space-4);
 
@@ -424,7 +440,7 @@ a {
    does not move. */
 .menu-compact {
   --menu-inset: var(--menu-height-compact);
-  --top-inset: var(--menu-height-compact);
+  --menu-cover: var(--menu-height-compact);
 }
 
 .menu-letter,
@@ -486,7 +502,7 @@ a {
 /* The menu at the bottom (an option), clear of the home indicator. The page reaches the
    edges of the screen then (viewport-fit=cover), so it keeps clear of the notch itself. */
 .menu-bottom {
-  --top-inset: 0px;
+  --menu-cover: env(safe-area-inset-top, 0px);
   padding-bottom: calc(var(--menu-height) + env(safe-area-inset-bottom, 0px));
 }
 
@@ -535,6 +551,17 @@ a {
   display: none;
 }
 
+/* Worked out where they are, from the menu's settings and the page's sticky bar. The bar
+   counts once the page has one, shown or not yet: a spot scrolled to below the page's
+   header ends up with the bar over it. */
+.layout {
+  --top-inset: var(--menu-cover);
+}
+
+.layout:has(.sticky-bar) {
+  --top-inset: calc(var(--menu-cover) + var(--sticky-bar-height));
+}
+
 /* Spacer below fixed menu */
 .pad {
   display: block;
@@ -546,6 +573,102 @@ a {
    bottom edge of the screen, which is hard to tap */
 .page-end {
   height: clamp(64px, 15vh, 160px);
+}
+
+/* ============================================================
+   Sticky Bar
+   ============================================================ */
+/* A page's header in one line under the menu, once the header itself has gone under it
+   (an option). Over the page: showing it moves nothing. */
+.sticky-bar {
+  position: fixed;
+  top: var(--menu-cover);
+  left: 0;
+  right: 0;
+  height: var(--sticky-bar-height);
+  z-index: 85;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-bg-surface);
+  /* Hidden behind the menu, or above the screen when the menu is at the bottom */
+  transform: translateY(-100%);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    top var(--transition-normal),
+    transform var(--transition-fast),
+    opacity var(--transition-fast),
+    visibility var(--transition-fast);
+}
+
+.sticky-bar.shown {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+}
+
+.sticky-bar-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 100%;
+  max-width: var(--content-max-width);
+  margin: 0 auto;
+  padding: 0 var(--content-padding);
+  font-size: var(--font-size-sm);
+}
+
+.menu-bottom .sticky-bar-inner {
+  padding-left: max(var(--content-padding), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--content-padding), env(safe-area-inset-right, 0px));
+}
+
+/* Back to the top of the page */
+#root .sticky-bar-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--color-text-primary);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sticky-bar-title svg {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.sticky-bar-title span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sticky-bar .node-filter-btn,
+.sticky-bar .star-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  align-self: stretch;
+  font-size: 1.15rem;
+}
+
+.sticky-bar .star-btn {
+  margin-right: -11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sticky-bar {
+    transition: none;
+  }
 }
 
 /* ============================================================
@@ -2225,9 +2348,22 @@ a {
   height: auto;
 }
 
-.responsive-images .comment-content img {
+.responsive-images .comment-content img,
+.responsive-images .node-content img {
   max-width: 100%;
   height: auto;
+}
+
+/* What is still wider than the page (a table, a line of a set width) scrolls sideways in
+   its own box, not the whole page with it */
+.comment-content,
+.node-content {
+  overflow-x: auto;
+}
+
+.comment-content hr,
+.node-content hr {
+  max-width: 100%;
 }
 
 /* Images that open in the viewer when tapped (not those inside a link) */
@@ -3119,7 +3255,7 @@ a {
    the keyboard and the users offered both have room below it */
 .filter-modal-backdrop {
   align-items: flex-start;
-  padding: calc(var(--top-inset) + var(--space-3)) var(--content-padding) 0;
+  padding: calc(var(--menu-cover) + var(--space-3)) var(--content-padding) 0;
 }
 
 .filter-modal {

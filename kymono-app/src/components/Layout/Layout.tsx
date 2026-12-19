@@ -81,7 +81,7 @@ export function Layout() {
 
   return (
     <div
-      className={`${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''} ${imageTapClass ?? ''} ${pageWidth === 'narrow' ? 'narrow-pages' : ''} ${menuBottom ? 'menu-bottom' : ''} ${menuClass}`}
+      className={`layout ${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''} ${imageTapClass ?? ''} ${pageWidth === 'narrow' ? 'narrow-pages' : ''} ${menuBottom ? 'menu-bottom' : ''} ${menuClass}`}
     >
       <Menu
         onToggleSidePanel={toggleSidePanel}

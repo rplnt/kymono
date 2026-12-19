@@ -46,6 +46,12 @@ const settingsConfig: ConfigJson = {
           value: d(CONFIG_PATHS.MENU_SHRINK),
         },
         {
+          name: 'stickyHeaders',
+          description: 'Sticky headers',
+          type: 'boolean',
+          value: d(CONFIG_PATHS.STICKY_HEADERS),
+        },
+        {
           name: 'defaultScreen',
           description: 'Screen to show when KyMoNo is started',
           type: 'enum',
