@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useConfigValue } from '@/contexts'
 import { CONFIG_PATHS } from '@/config'
-import { useGoneUnder } from '@/utils/useGoneUnder'
+import { keptTop, useGoneUnder } from '@/utils/useGoneUnder'
 
 /** What every home module takes */
 export interface ModuleProps {
@@ -42,8 +42,8 @@ export function HomeModule({
 
   const backToStart = () => {
     if (!moduleRef.current || !header.current) return
-    const covered = parseFloat(getComputedStyle(header.current).top) || 0
-    const top = moduleRef.current.getBoundingClientRect().top + window.scrollY - covered
+    const top =
+      moduleRef.current.getBoundingClientRect().top + window.scrollY - keptTop(header.current)
     window.scrollTo({ top, behavior: 'smooth' })
   }
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent, RefObject, SyntheticEvent } from 'react'
 import { fetchPeopleData } from './api'
 import { completeTag, openTag, suggestUsers } from './userSuggestions'
@@ -66,8 +66,11 @@ export function useUserSuggestions({
     field.current?.setSelectionRange(at, at)
   }, [value, field])
 
-  const suggestions =
-    tag && tag.start !== dismissed ? suggestUsers(tag.name, [users, online]) : NO_USERS
+  const typed = tag && tag.start !== dismissed ? tag.name : null
+  const suggestions = useMemo(
+    () => (typed === null ? NO_USERS : suggestUsers(typed, [users, online])),
+    [typed, users, online]
+  )
   const active = Math.min(marked, suggestions.length - 1)
 
   const track = (el: Field) => {

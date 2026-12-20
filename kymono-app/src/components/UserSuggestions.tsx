@@ -23,10 +23,15 @@ interface UserSuggestionsProps {
 }
 
 /**
- * Keeps a floating list at the line being typed: placed again as the text, the field's size,
- * the scrolling and what is seen of the window (an on-screen keyboard) change.
+ * Keeps a floating list at the line being typed: placed again as the text, the `users` in it
+ * (how tall it is), the field's size, the scrolling and what is seen of the window (an
+ * on-screen keyboard) change.
  */
-function useFloatingAt(list: RefObject<HTMLDivElement | null>, at: FloatingAt | undefined) {
+function useFloatingAt(
+  list: RefObject<HTMLDivElement | null>,
+  at: FloatingAt | undefined,
+  users: readonly SuggestedUser[]
+) {
   const field = at?.field
   const start = at?.start
   const caret = at?.caret
@@ -58,13 +63,13 @@ function useFloatingAt(list: RefObject<HTMLDivElement | null>, at: FloatingAt | 
       window.visualViewport?.removeEventListener('resize', later)
       window.visualViewport?.removeEventListener('scroll', later)
     }
-  })
+  }, [list, field, start, caret, users])
 }
 
 /** The users offered for what is typed into a field, to pick one from. */
 export function UserSuggestions({ users, active, onPick, floating }: UserSuggestionsProps) {
   const list = useRef<HTMLDivElement>(null)
-  useFloatingAt(list, floating)
+  useFloatingAt(list, floating, users)
 
   if (users.length === 0) return null
 

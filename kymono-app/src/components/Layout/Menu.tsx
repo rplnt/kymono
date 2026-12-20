@@ -3,6 +3,7 @@ import { useConfig } from '@/contexts'
 import { CONFIG_DEFAULTS } from '@/config'
 import { useOrderedModules } from '@/pages/useOrderedModules'
 import { isNodePath } from '@/utils/nodePath'
+import { scrollToTop } from '@/utils/scroll'
 
 interface MenuProps {
   onToggleSidePanel: () => void
@@ -63,7 +64,7 @@ export function Menu({
     onCloseSidePanel()
     if (location.pathname === to) {
       e.preventDefault()
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      scrollToTop()
       window.dispatchEvent(new CustomEvent('menu-nav-reset', { detail: to }))
     }
   }

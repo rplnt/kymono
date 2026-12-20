@@ -109,7 +109,11 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
   const isNode = isNodePath(location.pathname)
   const fromNode = location.pathname === `/id/${currentNode?.id}` ? FROM_NODE : undefined
   const showLists = !isNode
-  const onSettings = location.pathname === '/settings'
+  // Search and Settings: already open, a page stays one entry, with the way back it had
+  const pageLink = (to: string) => {
+    const open = location.pathname === to
+    return { to, state: open ? location.state : FROM_PAGE, replace: open }
+  }
   const [people, setPeople] = useState<Person[]>([])
   const [replies, setReplies] = useState<LatestReply[]>([])
   const [loading, setLoading] = useState(false)
@@ -361,18 +365,11 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
           {showLists && <PeopleList people={people} onNavigate={onClose} />}
         </div>
         <div className="side-panel-footer">
-          <NavLink to="/search" state={FROM_PAGE} className="side-panel-link" onClick={onClose}>
+          <NavLink {...pageLink('/search')} className="side-panel-link" onClick={onClose}>
             <SearchIcon />
             Search
           </NavLink>
-          {/* Already open, they stay one entry, with the way back they had */}
-          <NavLink
-            to="/settings"
-            state={onSettings ? location.state : FROM_PAGE}
-            replace={onSettings}
-            className="side-panel-link"
-            onClick={onClose}
-          >
+          <NavLink {...pageLink('/settings')} className="side-panel-link" onClick={onClose}>
             <SettingsIcon />
             Settings
           </NavLink>

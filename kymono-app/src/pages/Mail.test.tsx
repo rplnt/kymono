@@ -50,7 +50,7 @@ describe('Mail page', () => {
     renderApp('/mail')
     await screen.findByText('alice')
 
-    const names = Array.from(document.querySelectorAll('.conv-name')).map((el) => el.textContent)
+    const names = Array.from(document.querySelectorAll('.conv-top .mail-name')).map((el) => el.textContent)
     expect(names).toEqual(['bob', 'alice'])
     // Their own mail is theirs, the row being theirs: only the reader's is said to be theirs
     expect(within(conversation('alice')).getByText('newer')).toBeInTheDocument()
@@ -456,7 +456,7 @@ describe('Mail page', () => {
   describe('by pages', () => {
     const MAIL_PAGE = `${config.base}${config.templates.mail}`
     const names = () =>
-      Array.from(document.querySelectorAll('.conv-name')).map((el) => el.textContent)
+      Array.from(document.querySelectorAll('.conv-top .mail-name')).map((el) => el.textContent)
     const bodies = () =>
       Array.from(document.querySelectorAll('.mail-body')).map((el) => el.textContent)
     const day = (n: number) => `2026-03-${String(n).padStart(2, '0')} 10:00:00`

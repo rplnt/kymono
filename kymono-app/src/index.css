@@ -3749,6 +3749,11 @@ a {
   padding: var(--space-2) 0;
 }
 
+/* The sticky bar's mark: no row of its own in the column */
+.search-asked-end {
+  margin-top: calc(-1 * var(--space-2));
+}
+
 .stats-header {
   display: flex;
   flex-direction: column;

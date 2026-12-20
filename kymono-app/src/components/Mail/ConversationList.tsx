@@ -41,7 +41,7 @@ export function ConversationList({ conversations, userId, onOpen }: Conversation
           />
           <div className="conv-body">
             <div className="conv-top">
-              <span className={`conv-name mail-name${nameClass(conv.otherUserId)}`}>
+              <span className={`mail-name${nameClass(conv.otherUserId)}`}>
                 {conv.otherUserName}
               </span>
               <MailDate timestamp={conv.lastMessage.timestamp} />

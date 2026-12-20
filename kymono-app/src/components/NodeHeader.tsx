@@ -118,11 +118,7 @@ export function NodeHeader({
       <div ref={topLineEnd} />
       <StickyBar headerEnd={topLineEnd} label="Node">
         <StickyBarTitle>
-          {submission ? (
-            <span>{node.name || `node ${node.id}`}</span>
-          ) : (
-            <span dangerouslySetInnerHTML={{ __html: node.nameHtml }} />
-          )}
+          <span>{node.name || `node ${node.id}`}</span>
         </StickyBarTitle>
         {starButton}
       </StickyBar>

@@ -452,7 +452,7 @@ export function Search() {
           </button>
         </div>
       )}
-      <div ref={askedEnd} />
+      <div ref={askedEnd} className="search-asked-end" />
       <StickyBar headerEnd={askedEnd} label="Search">
         <StickyBarSections
           sections={[

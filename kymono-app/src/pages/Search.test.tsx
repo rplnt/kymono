@@ -452,4 +452,17 @@ describe('leaving the search', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/home'))
     expect(window.history.length).toBe(entries)
   })
+
+  it('opened again while open, keeps the way out it had', async () => {
+    // The entry before it is not a page the search was opened from
+    window.location.hash = '#/bookmarks'
+    renderApp('/search')
+    await userEvent.click(screen.getByLabelText('Toggle side panel'))
+    await userEvent.click(screen.getByRole('link', { name: 'Search' }))
+
+    const entries = window.history.length
+    await userEvent.click(close())
+    await waitFor(() => expect(window.location.hash).toBe('#/home'))
+    expect(window.history.length).toBe(entries)
+  })
 })

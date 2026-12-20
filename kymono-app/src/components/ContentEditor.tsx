@@ -46,7 +46,7 @@ export function ContentEditor({
     users: taggable ?? NO_USERS,
     enabled: taggable !== undefined,
   })
-  const { collapsed } = useGrowingField(textareaRef, value)
+  const { collapsed } = useGrowingField(textareaRef, value, grows)
   const growClass = grows ? ` grows-on-focus${collapsed ? ' collapsed' : ''}` : ''
   const cursorPosRef = useRef<number | null>(null)
   const [insertModal, setInsertModal] = useState<'link' | 'image' | null>(null)
