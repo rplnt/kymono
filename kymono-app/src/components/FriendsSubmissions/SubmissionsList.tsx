@@ -6,6 +6,8 @@ import { fetchFriendsSubmissions, formatRelativeString } from '@/utils'
 import { HomeModule, useModuleData } from '@/components/HomeModule'
 import type { ModuleProps } from '@/components/HomeModule'
 import { FeedEntry } from './FeedEntry'
+import { SubmissionCard } from './SubmissionCard'
+import { timeGapsOf } from './timeGaps'
 
 const NO_ITEMS: FriendSubmission[] = []
 
@@ -57,6 +59,8 @@ export function SubmissionsList({
   const available = standalone ? filtered : filtered.slice(0, max)
   const visible = standalone ? available : available.slice(0, loads * perLoad)
   const nextBatch = Math.min(perLoad, available.length - visible.length)
+  // On its own page, the time between two submissions is shown as space between them
+  const gaps = standalone ? timeGapsOf(visible) : null
 
   return (
     <HomeModule
@@ -71,21 +75,30 @@ export function SubmissionsList({
         reload()
       }}
     >
-      {visible.map((item) => (
-        <FeedEntry
-          key={item.id}
-          id={item.id}
-          title={item.name}
-          creatorId={item.creatorId}
-          creatorImageUrl={item.creatorImageUrl}
-          author={item.login}
-          parentId={item.parentId}
-          parentName={item.parentName}
-          content={item.content}
-          karma={item.karma}
-          date={fullTimestamps ? item.createdAt : formatRelativeString(item.createdAt)}
-        />
-      ))}
+      {visible.map((item, i) =>
+        standalone ? (
+          <SubmissionCard
+            key={item.id}
+            item={item}
+            fullTimestamps={!!fullTimestamps}
+            gapBefore={gaps?.[i] ?? 0}
+          />
+        ) : (
+          <FeedEntry
+            key={item.id}
+            id={item.id}
+            title={item.name}
+            creatorId={item.creatorId}
+            creatorImageUrl={item.creatorImageUrl}
+            author={item.login}
+            parentId={item.parentId}
+            parentName={item.parentName}
+            content={item.content}
+            karma={item.karma}
+            date={fullTimestamps ? item.createdAt : formatRelativeString(item.createdAt)}
+          />
+        )
+      )}
 
       {nextBatch > 0 && (
         <button className="btn-show-more" onClick={() => setLoads((prev) => prev + 1)}>

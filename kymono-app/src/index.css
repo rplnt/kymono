@@ -3005,6 +3005,12 @@ a {
   overflow: hidden;
 }
 
+/* A submission on a module's own page; the time since the one above
+   comes as space above it: --time-gap steps of a fifth of a line */
+.submission-card {
+  margin-top: calc(var(--time-gap, 0) * 0.2lh);
+}
+
 .fs-truncated {
   color: var(--color-text-muted);
   margin-left: 0.3em;

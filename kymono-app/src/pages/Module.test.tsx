@@ -28,7 +28,7 @@ describe('Module page', () => {
     renderApp('/module/latest-submissions')
     await screen.findByText('post 0')
 
-    expect(count('.fs-entry')).toBe(40)
+    expect(count('.submission-card')).toBe(40)
     expect(screen.queryByText(/^show \d+ more$/)).not.toBeInTheDocument()
   })
 
@@ -46,7 +46,51 @@ describe('Module page', () => {
     renderApp('/module/friends-submissions')
     await screen.findByText('post 0')
 
-    expect(count('.fs-entry')).toBe(20)
+    expect(count('.submission-card')).toBe(20)
+  })
+
+  it('leaves space for the time between submissions, on both submission pages', async () => {
+    const submissions = [
+      rawSubmission({ node_id: '900', node_name: 'post 0', node_created: '2026-03-07 14:00:00' }),
+      rawSubmission({ node_id: '901', node_name: 'post 1', node_created: '2026-03-07 13:45:00' }),
+      rawSubmission({ node_id: '902', node_name: 'post 2', node_created: '2026-03-07 12:15:00' }),
+    ]
+    const gaps = () =>
+      [...document.querySelectorAll<HTMLElement>('.submission-card')].map((card) =>
+        card.style.getPropertyValue('--time-gap')
+      )
+    setHostPage({ friends: ['2000'] })
+    mockBackend({ submissions })
+    const { unmount } = renderApp('/module/latest-submissions')
+    await screen.findByText('post 0')
+    expect(gaps()).toEqual(['', '', '4'])
+    unmount()
+
+    renderApp('/module/friends-submissions')
+    await screen.findByText('post 0')
+    expect(gaps()).toEqual(['', '', '4'])
+  })
+
+  it('shows a submission with the head of a comment, and where its text was cut', async () => {
+    mockBackend({
+      submissions: [
+        rawSubmission({
+          node_id: '900',
+          node_name: 'long post',
+          login: 'writer',
+          node_content: 'the first part of it...',
+        }),
+        rawSubmission({ node_id: '901', node_name: 'short post', node_content: 'all of it' }),
+      ],
+    })
+    renderApp('/module/latest-submissions')
+    await screen.findByText('long post')
+
+    const [long, short] = document.querySelectorAll('.submission-card')
+    expect(long.querySelector('.comment-author')).toHaveTextContent('writer')
+    expect(long.querySelector('.comment-content')).toHaveTextContent('the first part of it[...]')
+    expect(screen.getByTitle('Read all of it')).toHaveAttribute('href', '#/id/900')
+    expect(short.querySelector('.comment-content')).toHaveTextContent(/^all of it$/)
   })
 
   it('shows all fresh K', async () => {
