@@ -558,6 +558,48 @@ a {
   padding-bottom: var(--space-2);
 }
 
+/* On a phone the menu at the bottom spreads across the screen in cells of one width, each
+   button filling its cell. With more modules than fit, the cells keep their own width and
+   the menu scrolls sideways as before. */
+@media (max-width: 640px) {
+  .menu-bottom .menu-item,
+  .menu-bottom .menu-star-link {
+    flex: 1 0 0;
+  }
+
+  .menu-bottom .btn-menu {
+    flex: 1 0 auto;
+  }
+
+  /* As wide as a letter's button at the least, also when the menu scrolls. By its padding:
+     a button's min-width is reset for the whole app. */
+  .menu-bottom .btn-menu.btn-sidebar {
+    padding-inline: var(--space-3);
+  }
+
+  .menu-bottom .menu-star-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    min-width: 44px;
+    margin-left: 0;
+    padding: 0;
+  }
+
+  /* From the middle of the cell, where the letter is: the same spot as at the cell's
+     narrowest */
+  .menu-bottom .menu-item .menu-badge {
+    left: calc(50% + 3px);
+    right: auto;
+  }
+
+  /* The dot after the word */
+  .menu-bottom.menu-compact .menu-item .menu-badge {
+    left: calc(50% + 13px);
+  }
+}
+
 /* While typing with an on-screen keyboard: under it the menu would only get in the way */
 .menu-hidden #main-menu {
   display: none;
@@ -707,7 +749,6 @@ a {
   min-width: var(--space-4);
 }
 
-.sticky-bar .node-filter-btn,
 .sticky-bar .star-btn {
   display: flex;
   align-items: center;
@@ -716,9 +757,6 @@ a {
   width: 40px;
   align-self: stretch;
   font-size: 1.15rem;
-}
-
-.sticky-bar .star-btn {
   margin-right: -11px;
 }
 
@@ -2177,6 +2215,30 @@ a {
   padding: var(--space-2);
 }
 
+/* Two rows until it is used; then as tall as its text (measured: --text-height), from five
+   rows to ten, or to less of a short screen. No animation: it would drag behind the corner
+   pulled to resize it. */
+#root .grows-on-focus {
+  --field-frame: calc(2 * var(--space-2) + 2px);
+  min-height: 0;
+  height: clamp(
+    calc(5lh + var(--field-frame)),
+    var(--text-height, 0px),
+    min(calc(10lh + var(--field-frame)), 45vh)
+  );
+}
+
+#root .grows-on-focus.collapsed {
+  height: calc(2lh + var(--field-frame));
+}
+
+/* A finger cannot use the corner that resizes it */
+@media (pointer: coarse) {
+  #root .grows-on-focus {
+    resize: none;
+  }
+}
+
 .reply-title:disabled,
 .reply-content:disabled {
   opacity: 0.7;
@@ -2220,6 +2282,11 @@ a {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+}
+
+/* On the right, as a reply's Add is */
+.configure-update {
+  justify-content: flex-end;
 }
 
 .configure-status {
@@ -2770,7 +2837,7 @@ a {
   text-align: left;
 }
 
-/* Back from a page about a node (its stats, its K) to the node */
+/* Back from a page about a node (its stats, its K) to the node, and out of Settings and Search */
 .back-arrow {
   background: none;
   border: none;
@@ -2782,6 +2849,25 @@ a {
 
 .back-arrow:hover {
   color: var(--color-phosphor);
+}
+
+.page-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+/* The column's gap is the space under it there */
+.search-view .page-title {
+  margin-bottom: 0;
+}
+
+.page-title h1 {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: normal;
+  color: var(--color-text-secondary);
 }
 
 .node-title h1 {
@@ -3221,13 +3307,14 @@ a {
   white-space: nowrap;
 }
 
-/* A field with the users offered right under it, over whatever follows */
+/* A field with the users offered over it, at the line being typed */
 .user-suggestions-anchor {
   position: relative;
   display: flex;
   flex-direction: column;
 }
 
+/* Placed at the line being typed, under it or over it (placeAtCaret); under the field until then */
 .user-suggestions-floating {
   position: absolute;
   top: 100%;
@@ -3235,7 +3322,9 @@ a {
   z-index: 20;
   width: 100%;
   max-width: 320px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-text-muted);
   border-radius: var(--radius-soft);

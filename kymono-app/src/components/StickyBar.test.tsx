@@ -76,12 +76,12 @@ describe('the sticky bar of a node', () => {
     expect(screen.getAllByTitle('Unstar')).toHaveLength(2)
   })
 
-  it('opens the filter of the comments', async () => {
+  it('leaves the filter of the comments to the header', async () => {
     await open()
     topLineAt(-100)
     await waitFor(() => expect(bar()).not.toBeNull())
-    await userEvent.click(within(bar()!).getByRole('button', { name: 'Filter comments' }))
-    expect(screen.getByRole('dialog', { name: 'Filter comments' })).toBeInTheDocument()
+    expect(within(bar()!).queryByRole('button', { name: 'Filter comments' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Filter comments' })).toBeInTheDocument()
   })
 
   it('takes the reader back to the top, where the parent is: it does not leave the node', async () => {

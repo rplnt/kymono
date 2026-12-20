@@ -124,7 +124,6 @@ export function NodeHeader({
             <span dangerouslySetInnerHTML={{ __html: node.nameHtml }} />
           )}
         </StickyBarTitle>
-        {filterButton}
         {starButton}
       </StickyBar>
       {submission ? (

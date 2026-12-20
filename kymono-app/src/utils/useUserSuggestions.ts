@@ -106,6 +106,8 @@ export function useUserSuggestions({
     suggestions,
     active,
     pick,
+    /** Where the name being typed starts (after its `@@`), and the caret */
+    at: tag && caret !== null ? { start: tag.start, caret } : null,
     fieldProps: {
       onChange: (e: ChangeEvent<Field>) => {
         setMarked(0)

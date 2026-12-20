@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sendMail } from '@/utils'
 import { clearMailDraft, loadMailDraft, saveMailDraft } from '@/utils/mailDrafts'
+import { useGrowingField } from '@/utils/useGrowingField'
 
 type SendState = 'idle' | 'sending' | 'sent' | 'error'
 
@@ -16,6 +17,8 @@ interface MailReplyFormProps {
  */
 export function MailReplyForm({ otherUserId, anticsrf, onSent }: MailReplyFormProps) {
   const [text, setText] = useState(() => loadMailDraft(otherUserId))
+  const field = useRef<HTMLTextAreaElement>(null)
+  const { collapsed } = useGrowingField(field, text)
 
   const changeText = (typed: string) => {
     setText(typed)
@@ -54,7 +57,8 @@ export function MailReplyForm({ otherUserId, anticsrf, onSent }: MailReplyFormPr
   return (
     <div className="mail-reply-form">
       <textarea
-        className="mail-reply-textarea input-surface"
+        ref={field}
+        className={`mail-reply-textarea input-surface grows-on-focus${collapsed ? ' collapsed' : ''}`}
         value={text}
         onChange={(e) => changeText(e.target.value)}
         onKeyDown={handleKeyDown}
@@ -69,12 +73,12 @@ export function MailReplyForm({ otherUserId, anticsrf, onSent }: MailReplyFormPr
           disabled={!text.trim() || !anticsrf || sendState === 'sending'}
         >
           {sendState === 'sending'
-            ? 'sending...'
+            ? 'Sending...'
             : sendState === 'sent'
-              ? 'sent'
+              ? 'Sent'
               : sendState === 'error'
-                ? 'err'
-                : 'send'}
+                ? 'Error'
+                : 'Send'}
         </button>
       </div>
     </div>

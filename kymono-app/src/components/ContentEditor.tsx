@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useUserSuggestions } from '@/utils/useUserSuggestions'
+import { useGrowingField } from '@/utils/useGrowingField'
 import type { SuggestedUser } from '@/utils/userSuggestions'
 import { UserSuggestions } from '@/components/UserSuggestions'
 
@@ -17,7 +18,9 @@ interface ContentEditorProps {
    * typed as @@name, these (the ones at hand, such as who wrote in the node) first
    */
   taggable?: readonly SuggestedUser[]
-  /** The buttons that apply the text, shown in front of the toolbar */
+  /** Two rows until it is used, then as tall as its text, from five to ten rows */
+  grows?: boolean
+  /** The buttons that apply the text, shown after the toolbar */
   children: ReactNode
 }
 
@@ -32,16 +35,19 @@ export function ContentEditor({
   rows = 4,
   notice,
   taggable,
+  grows = false,
   children,
 }: ContentEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const { suggestions, active, pick, fieldProps } = useUserSuggestions({
+  const { suggestions, active, pick, at, fieldProps } = useUserSuggestions({
     field: textareaRef,
     value,
     onChange,
     users: taggable ?? NO_USERS,
     enabled: taggable !== undefined,
   })
+  const { collapsed } = useGrowingField(textareaRef, value)
+  const growClass = grows ? ` grows-on-focus${collapsed ? ' collapsed' : ''}` : ''
   const cursorPosRef = useRef<number | null>(null)
   const [insertModal, setInsertModal] = useState<'link' | 'image' | null>(null)
   const [modalUrl, setModalUrl] = useState('')
@@ -75,7 +81,7 @@ export function ContentEditor({
         <textarea
           ref={textareaRef}
           id={id}
-          className="reply-content input-surface"
+          className={`reply-content input-surface${growClass}`}
           placeholder="Content"
           value={value}
           {...fieldProps}
@@ -84,11 +90,15 @@ export function ContentEditor({
           autoComplete="off"
           autoCorrect="off"
         />
-        <UserSuggestions users={suggestions} active={active} onPick={pick} floating />
+        <UserSuggestions
+          users={suggestions}
+          active={active}
+          onPick={pick}
+          floating={at ? { field: textareaRef, ...at } : undefined}
+        />
       </div>
       {notice}
       <div className="reply-actions">
-        {children}
         <div className="reply-toolbar">
           <button
             className="btn-outline reply-toolbar-btn"
@@ -128,6 +138,7 @@ export function ContentEditor({
             </svg>
           </button>
         </div>
+        {children}
       </div>
       {insertModal && (
         <div className="insert-modal-backdrop" onClick={() => setInsertModal(null)}>

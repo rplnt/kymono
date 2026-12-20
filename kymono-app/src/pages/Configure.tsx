@@ -202,7 +202,8 @@ function ConfigureNode({ nodeId }: { nodeId: string }) {
             autoComplete="off"
             autoCorrect="off"
           />
-          <div className="configure-actions">
+          <div className="configure-actions configure-update">
+            {status('title')}
             <button
               className="btn-outline"
               disabled={busy !== null || title === stored.name}
@@ -210,7 +211,6 @@ function ConfigureNode({ nodeId }: { nodeId: string }) {
             >
               {label('title', 'Update title')}
             </button>
-            {status('title')}
           </div>
         </section>
       )}
@@ -228,6 +228,7 @@ function ConfigureNode({ nodeId }: { nodeId: string }) {
             disabled={busy !== null}
           >
             <div className="configure-actions">
+              {status('content')}
               <button
                 className="btn-outline"
                 disabled={busy !== null || content === stored.content}
@@ -235,7 +236,6 @@ function ConfigureNode({ nodeId }: { nodeId: string }) {
               >
                 {label('content', 'Update content')}
               </button>
-              {status('content')}
             </div>
           </ContentEditor>
         </section>

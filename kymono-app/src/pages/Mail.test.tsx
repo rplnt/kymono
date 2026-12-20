@@ -269,7 +269,7 @@ describe('Mail page', () => {
     const slow = deferred<MockResponse>()
     backend.on(mailPath, () => slow.promise)
     await userEvent.type(await screen.findByPlaceholderText('Write a message...'), 'hi')
-    await userEvent.click(screen.getByText('send'))
+    await userEvent.click(screen.getByText('Send'))
     await waitFor(() => expect(backend.gets(mailPath)).toHaveLength(2))
 
     await backToList()
@@ -295,7 +295,7 @@ describe('Mail page', () => {
     renderApp('/mail/2000')
 
     await userEvent.type(await screen.findByPlaceholderText('Write a message...'), 'hi there')
-    await userEvent.click(screen.getByText('send'))
+    await userEvent.click(screen.getByText('Send'))
 
     await screen.findByPlaceholderText('Write a message...')
     expect(backend.posts('/id/24')[0].form).toEqual({
@@ -315,14 +315,14 @@ describe('Mail page', () => {
     backend.on(`${config.base}${config.templates.mail}`, () => reload.promise)
 
     await userEvent.type(screen.getByPlaceholderText('Write a message...'), 'hi there')
-    await userEvent.click(screen.getByText('send'))
+    await userEvent.click(screen.getByText('Send'))
     await waitFor(() =>
       expect(backend.gets(`${config.base}${config.templates.mail}`)).toHaveLength(2)
     )
 
     // Still reloading: the thread and the form's confirmation stay where they were
     expect(screen.getByText('earlier message')).toBeInTheDocument()
-    expect(screen.getByText('sent')).toBeInTheDocument()
+    expect(screen.getByText('Sent')).toBeInTheDocument()
 
     await act(async () =>
       reload.resolve({
@@ -402,8 +402,8 @@ describe('Mail page', () => {
       await userEvent.type(await field(), 'hi there')
       expect(localStorage.getItem(DRAFTS)).toContain('hi there')
 
-      await userEvent.click(screen.getByText('send'))
-      await screen.findByText('sent')
+      await userEvent.click(screen.getByText('Send'))
+      await screen.findByText('Sent')
       expect(localStorage.getItem(DRAFTS)).toBeNull()
       first.unmount()
 
@@ -418,9 +418,9 @@ describe('Mail page', () => {
       await userEvent.type(await field(), 'hi there')
       backend.on('/id/24', () => Promise.reject<MockResponse>(new Error('offline')))
 
-      await userEvent.click(screen.getByText('send'))
+      await userEvent.click(screen.getByText('Send'))
 
-      expect(await screen.findByText('err')).toBeInTheDocument()
+      expect(await screen.findByText('Error')).toBeInTheDocument()
       expect(await field()).toHaveValue('hi there')
       expect(localStorage.getItem(DRAFTS)).toContain('hi there')
       error.mockRestore()
@@ -559,7 +559,7 @@ describe('Mail page', () => {
         })
       )
       await userEvent.type(screen.getByPlaceholderText('Write a message...'), 'mine')
-      await userEvent.click(screen.getByText('send'))
+      await userEvent.click(screen.getByText('Send'))
       await waitFor(() => expect(bodies()).toEqual(['mine', 'a9', 'a8', 'a7']))
       await backToList()
       expect(names()).toEqual(['alice', 'bob'])

@@ -18,7 +18,6 @@ interface SubmissionsListProps extends ModuleProps {
   countPath: string
   /** Setting: how many can be shown in all */
   maxPath: string
-  defaultEnabled?: boolean
   filter?: (item: FriendSubmission) => boolean
 }
 
@@ -29,12 +28,11 @@ export function SubmissionsList({
   enabledPath,
   countPath,
   maxPath,
-  defaultEnabled = true,
   filter,
   forceRefresh,
   standalone = false,
 }: SubmissionsListProps) {
-  const [onHome] = useConfigValue(enabledPath, defaultEnabled)
+  const [onHome] = useConfigValue<boolean>(enabledPath)
   const enabled = onHome || standalone
   const [fullTimestamps] = useConfigValue<boolean>(CONFIG_PATHS.FULL_TIMESTAMPS)
   const [perLoad] = useConfigValue<number>(countPath)

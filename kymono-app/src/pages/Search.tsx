@@ -6,6 +6,7 @@ import { useConfigValue, useFriends, useUser } from '@/contexts'
 import { fetchSearch } from '@/utils'
 import { splitMatches } from '@/utils/highlight'
 import { useTitle } from '@/utils/useTitle'
+import { PageTitle } from '@/components/PageTitle'
 import { useHistoryState } from '@/utils/useHistoryState'
 import { joinPages } from '@/utils/paging'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
@@ -363,6 +364,7 @@ export function Search() {
 
   return (
     <div className="search-view">
+      <PageTitle title="Search" backLabel="Close the search" />
       <form className="search-form" onSubmit={submit}>
         <div className="filter-modal-row">
           <input

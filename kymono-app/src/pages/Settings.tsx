@@ -4,6 +4,7 @@ import { useConfig } from '@/contexts'
 import { CONFIG_PATHS, CONFIG_DEFAULTS } from '@/config'
 import { useInstall } from '@/utils/installPrompt'
 import { useTitle } from '@/utils/useTitle'
+import { PageTitle } from '@/components/PageTitle'
 import { useOrderedModules } from './useOrderedModules'
 
 function d(path: string): SettingOption['value'] {
@@ -231,7 +232,7 @@ function ModuleControl() {
       {sorted.map((mod, index) => {
         const enabledDefault = (CONFIG_DEFAULTS[mod.enabledPath] as boolean) ?? true
         const enabled = getValue<boolean>(mod.enabledPath, enabledDefault)
-        const inMenu = getValue<boolean>(mod.menuPath, false)
+        const inMenu = getValue<boolean>(mod.menuPath, CONFIG_DEFAULTS[mod.menuPath] as boolean)
         return (
           <div key={mod.id} className="setting-order-item">
             <label className="setting-order-toggle">
@@ -403,6 +404,7 @@ export function Settings() {
   useTitle('Settings')
   return (
     <div>
+      <PageTitle title="Settings" backLabel="Close the settings" />
       <InstallSection />
       {settingsConfig.template.map((section) => (
         <SettingSection key={section.name} section={section} />

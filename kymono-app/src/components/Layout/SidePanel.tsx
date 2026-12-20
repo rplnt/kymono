@@ -14,6 +14,7 @@ import type { LatestReply, NodeData, Person } from '@/types'
 import { SIDEBAR_LOADED_KEY as LAST_LOADED_KEY } from '@/utils/configStorage'
 import { FROM_NODE, isConfigurePath, isNodePath } from '@/utils/nodePath'
 import { getImageUrl } from '@/utils/parse'
+import { FROM_PAGE } from '@/utils/linkState'
 import { ExternalLinkIcon } from '@/components/ExternalLinkIcon'
 
 interface SidePanelProps {
@@ -108,6 +109,7 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
   const isNode = isNodePath(location.pathname)
   const fromNode = location.pathname === `/id/${currentNode?.id}` ? FROM_NODE : undefined
   const showLists = !isNode
+  const onSettings = location.pathname === '/settings'
   const [people, setPeople] = useState<Person[]>([])
   const [replies, setReplies] = useState<LatestReply[]>([])
   const [loading, setLoading] = useState(false)
@@ -359,11 +361,18 @@ export function SidePanel({ isOpen, onClose, onRepliesShown }: SidePanelProps) {
           {showLists && <PeopleList people={people} onNavigate={onClose} />}
         </div>
         <div className="side-panel-footer">
-          <NavLink to="/search" className="side-panel-link" onClick={onClose}>
+          <NavLink to="/search" state={FROM_PAGE} className="side-panel-link" onClick={onClose}>
             <SearchIcon />
             Search
           </NavLink>
-          <NavLink to="/settings" className="side-panel-link" onClick={onClose}>
+          {/* Already open, they stay one entry, with the way back they had */}
+          <NavLink
+            to="/settings"
+            state={onSettings ? location.state : FROM_PAGE}
+            replace={onSettings}
+            className="side-panel-link"
+            onClick={onClose}
+          >
             <SettingsIcon />
             Settings
           </NavLink>
