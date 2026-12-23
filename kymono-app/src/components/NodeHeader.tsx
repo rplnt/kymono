@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { NodeData } from '@/types'
 import { useCurrentNode, useConfigValue } from '@/contexts'
 import { useContentLinks } from '@/utils/useContentLinks'
@@ -7,6 +8,7 @@ import { CommentBody, CommentHeader } from '@/components/CommentParts'
 import { ExternalLinkIcon } from '@/components/ExternalLinkIcon'
 import { GiveKButton } from '@/components/GiveK'
 import { NodeLink } from '@/components/NodeLink'
+import { StickyBar, StickyBarTitle } from '@/components/StickyBar'
 
 interface NodeHeaderProps {
   node: NodeData
@@ -22,6 +24,41 @@ interface NodeHeaderProps {
 }
 
 const stopPropagation = (e: React.MouseEvent) => e.stopPropagation()
+
+function FilterButton({ onClick, active }: { onClick: () => void; active: boolean }) {
+  return (
+    <button
+      className={`node-filter-btn${active ? ' active' : ''}`}
+      onClick={onClick}
+      title="Filter comments"
+      aria-label="Filter comments"
+    >
+      <svg
+        width="17"
+        height="17"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      >
+        <circle cx="11" cy="11" r="7" />
+        <line x1="21" y1="21" x2="16.5" y2="16.5" />
+      </svg>
+    </button>
+  )
+}
+
+function StarButton({ starred, onClick }: { starred: boolean; onClick: () => void }) {
+  return (
+    <button
+      className={`star-btn${starred ? ' active' : ''}`}
+      onClick={onClick}
+      title={starred ? 'Unstar' : 'Star'}
+    >
+      {starred ? '★' : '☆'}
+    </button>
+  )
+}
 
 export function NodeHeader({
   node,
@@ -39,6 +76,11 @@ export function NodeHeader({
   const handleContentClick = useContentLinks()
 
   const displayKarma = node.karma + k.given
+  const submission = node.templateId === '4'
+  // Where the line with the parent and the buttons ends: past it, the sticky bar takes over
+  const topLineEnd = useRef<HTMLDivElement>(null)
+  const filterButton = onOpenFilter && <FilterButton onClick={onOpenFilter} active={filtered} />
+  const starButton = <StarButton starred={starred} onClick={onToggleStar} />
 
   const externalLink = (
     <a
@@ -70,35 +112,17 @@ export function NodeHeader({
             </NodeLink>
           </>
         )}
-        {onOpenFilter && (
-          <button
-            className={`node-filter-btn${filtered ? ' active' : ''}`}
-            onClick={onOpenFilter}
-            title="Filter comments"
-            aria-label="Filter comments"
-          >
-            <svg
-              width="17"
-              height="17"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <line x1="21" y1="21" x2="16.5" y2="16.5" />
-            </svg>
-          </button>
-        )}
-        <button
-          className={`star-btn${starred ? ' active' : ''}`}
-          onClick={onToggleStar}
-          title={starred ? 'Unstar' : 'Star'}
-        >
-          {starred ? '★' : '☆'}
-        </button>
+        {filterButton}
+        {starButton}
       </div>
-      {node.templateId === '4' ? (
+      <div ref={topLineEnd} />
+      <StickyBar headerEnd={topLineEnd} label="Node">
+        <StickyBarTitle>
+          <span>{node.name || `node ${node.id}`}</span>
+        </StickyBarTitle>
+        {starButton}
+      </StickyBar>
+      {submission ? (
         /* Submission: render like a comment */
         <div className={`comment node-as-comment${contentCollapsed ? ' collapsed' : ''}`}>
           <CommentHeader

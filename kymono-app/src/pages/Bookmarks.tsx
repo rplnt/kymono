@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { NodeLink } from '@/components/NodeLink'
 import type { BookmarkCategory, Bookmark } from '@/types'
@@ -9,6 +9,9 @@ import { useTitle } from '@/utils/useTitle'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
 import { useLoad } from '@/utils/useLoad'
 import { LoadError } from '@/components/LoadError'
+import { StickyBar, StickyBarSections } from '@/components/StickyBar'
+import { scrollToElement, scrollToTop } from '@/utils/scroll'
+import { useCurrentSection } from '@/utils/useCurrentSection'
 
 const STORAGE_KEY = 'kymono.bookmarks.filters'
 const NO_CATEGORIES: BookmarkCategory[] = []
@@ -55,6 +58,9 @@ export function Bookmarks() {
   const [filters, setFilters] = useState(loadFilters)
   const { showNewOnly, timeRangeIndex } = filters
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set())
+  const [sticky] = useConfigValue<boolean>(CONFIG_PATHS.STICKY_HEADERS)
+  const page = useRef<HTMLDivElement>(null)
+  const tabsEnd = useRef<HTMLDivElement>(null)
 
   usePullToRefresh(() => reload({ force: true }))
 
@@ -151,6 +157,13 @@ export function Bookmarks() {
     })
   }
 
+  // The category the reader is in, for the sticky bar
+  const currentCat = useCurrentSection(page, '.book-cat', !!sticky, visibleData)
+  const toCategory = (i: number) => {
+    const cat = page.current?.querySelectorAll('.book-cat')[i]
+    if (cat) scrollToElement(cat)
+  }
+
   if (loading) {
     return (
       <div>
@@ -164,7 +177,7 @@ export function Bookmarks() {
   }
 
   return (
-    <div className="bookmarks-page">
+    <div ref={page} className="bookmarks-page">
       <input
         type="search"
         className="filter-field"
@@ -196,6 +209,17 @@ export function Bookmarks() {
           NEW
         </button>
       </div>
+      <div ref={tabsEnd} />
+      <StickyBar headerEnd={tabsEnd} label="Bookmarks">
+        <StickyBarSections
+          sections={[
+            { label: 'bookmarks', onClick: scrollToTop },
+            ...(visibleData[currentCat]
+              ? [{ label: visibleData[currentCat].name, onClick: () => toCategory(currentCat) }]
+              : []),
+          ]}
+        />
+      </StickyBar>
 
       {visibleData.map((cat, catIndex) => (
         <div key={`${catIndex}-${cat.name}`} className="book-cat">

@@ -262,6 +262,7 @@ describe('Home page', () => {
       'quick.bookmarks',
       'friends.submissions',
       'most.populated.nodes',
+      'fresh.k',
     ])
   })
 

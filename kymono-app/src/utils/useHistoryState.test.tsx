@@ -40,14 +40,14 @@ describe('coming back to the K page', () => {
     })
     renderApp('/k')
     await screen.findByText('k item 1')
-    await userEvent.click(screen.getByText('1D'))
+    await userEvent.click(screen.getByText('1D', { selector: '.k-tab' }))
 
     await userEvent.click(await screen.findByText('from last day'))
     await screen.findByRole('heading', { name: 'Elsewhere' })
     await goBack()
 
     expect(await screen.findByText('from last day')).toBeInTheDocument()
-    expect(screen.getByText('1D')).toHaveClass('k-tab-active')
+    expect(screen.getByText('1D', { selector: '.k-tab' })).toHaveClass('k-tab-active')
     expect(screen.queryByText('k item 1')).not.toBeInTheDocument()
   })
 
@@ -57,7 +57,7 @@ describe('coming back to the K page', () => {
     await screen.findByText('k item 4')
     await userEvent.click(screen.getByText(/display next/))
 
-    await userEvent.click(screen.getByText('1D'))
+    await userEvent.click(screen.getByText('1D', { selector: '.k-tab' }))
     await screen.findByText('No karma items')
     await userEvent.click(screen.getByText('K', { selector: '.k-tab' }))
 

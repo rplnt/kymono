@@ -10,7 +10,7 @@ const externalBase = isLocalhost ? 'https://kyberia.sk' : ''
 export const config = {
   base: '/id/9301167/',
   name: 'KyMoNo',
-  version: 'v2.2.0',
+  version: 'v2.2.3',
   apiBase,
   externalBase,
   templates: {
@@ -118,6 +118,8 @@ export const CONFIG_PATHS = {
   RESPONSIVE_IMAGES: 'global.responsiveImages',
   IMAGE_TAP: 'global.imageTap',
   PAGE_WIDTH: 'global.pageWidth',
+  MENU_POSITION: 'global.menuPosition',
+  STICKY_HEADERS: 'global.stickyHeaders',
   HOT_NODES_ENABLED: 'home.hotNodesEnabled',
   HOT_NODES_ORDER: 'home.hotNodesOrder',
   HOT_NODES_MENU: 'home.hotNodesMenu',
@@ -130,6 +132,9 @@ export const CONFIG_PATHS = {
 
 /** How wide the pages are on a large screen: the whole column, or a narrower one centred */
 export type PageWidth = 'wide' | 'narrow'
+
+/** Where the main menu is: over the page, or under it, in reach of the thumb */
+export type MenuPosition = 'top' | 'bottom'
 
 /** What a tap on an image in user-authored content does */
 export type ImageTapMode = 'viewer' | 'menu' | 'off'
@@ -144,6 +149,10 @@ export const DEFAULT_MODULE_ORDER: string[] = [
   'latestSubmissions',
 ]
 
+/** A touch screen as the main way in: a phone, a tablet */
+const touchFirst = () =>
+  typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false)
+
 // Default values for all config paths (single source of truth)
 export const CONFIG_DEFAULTS: Record<string, unknown> = {
   [CONFIG_PATHS.FONT_SIZE]: 'S',
@@ -153,7 +162,12 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = {
   [CONFIG_PATHS.RESPONSIVE_YOUTUBE]: true,
   [CONFIG_PATHS.RESPONSIVE_IMAGES]: true,
   [CONFIG_PATHS.IMAGE_TAP]: 'viewer',
-  [CONFIG_PATHS.PAGE_WIDTH]: 'wide',
+  [CONFIG_PATHS.PAGE_WIDTH]: 'narrow',
+  // Of the device, until chosen: in reach of the thumb on a touch screen. Read every time.
+  get [CONFIG_PATHS.MENU_POSITION]() {
+    return touchFirst() ? 'bottom' : 'top'
+  },
+  [CONFIG_PATHS.STICKY_HEADERS]: true,
   [CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED]: true,
   [CONFIG_PATHS.QUICK_BOOKMARKS_MENU]: false,
   [CONFIG_PATHS.MPN_ENABLED]: true,
@@ -163,12 +177,12 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = {
   [CONFIG_PATHS.FRIENDS_SUBMISSIONS_COUNT]: 5,
   [CONFIG_PATHS.FRIENDS_SUBMISSIONS_MAX]: 15,
   [CONFIG_PATHS.LATEST_SUBMISSIONS_ENABLED]: false,
-  [CONFIG_PATHS.LATEST_SUBMISSIONS_MENU]: false,
+  [CONFIG_PATHS.LATEST_SUBMISSIONS_MENU]: true,
   [CONFIG_PATHS.LATEST_SUBMISSIONS_COUNT]: 5,
   [CONFIG_PATHS.LATEST_SUBMISSIONS_MAX]: 15,
   [CONFIG_PATHS.HOT_NODES_ENABLED]: true,
   [CONFIG_PATHS.HOT_NODES_MENU]: false,
-  [CONFIG_PATHS.FRESH_K_ENABLED]: false,
+  [CONFIG_PATHS.FRESH_K_ENABLED]: true,
   [CONFIG_PATHS.FRESH_K_MENU]: false,
   [CONFIG_PATHS.TWO_COLUMN_LAYOUT]: true,
   [CONFIG_PATHS.INCLUDE_DESCENDANTS]: true,
@@ -179,5 +193,5 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = {
   [CONFIG_PATHS.NODE_AUTO_LOAD_COMMENTS_SCROLL]: true,
   [CONFIG_PATHS.NODE_HIDE_TOPIC]: true,
   [CONFIG_PATHS.NODE_HIDE_MOOD]: true,
-  [CONFIG_PATHS.PULL_TO_REFRESH]: false,
+  [CONFIG_PATHS.PULL_TO_REFRESH]: true,
 }

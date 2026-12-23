@@ -84,6 +84,7 @@ export function ReplyForm({
         onChange={changeContent}
         disabled={submitting}
         taggable={taggable}
+        grows
         notice={replyError && <p className="reply-error">{replyError}</p>}
       >
         <button

@@ -20,6 +20,11 @@ export default {
     clean: true
   },
   devtool: isProduction ? false : 'source-map',
+  // One bundle by design (single release asset); warn only if it grows well past ~440 KiB
+  performance: {
+    maxEntrypointSize: 600 * 1024,
+    maxAssetSize: 600 * 1024
+  },
   resolve: {
     extensions: ['.ts', '.tsx', '.js', '.jsx'],
     alias: {

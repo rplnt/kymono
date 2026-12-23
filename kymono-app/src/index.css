@@ -1,6 +1,19 @@
 /* ============================================================
    Design Tokens (CSS Custom Properties)
    ============================================================ */
+/* Lengths, so that the page's script reads them in px whatever they are made of */
+@property --menu-cover {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --top-inset {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 :root {
   /* Colors */
   --color-bg: #000000;
@@ -77,6 +90,11 @@
 
   /* Layout */
   --menu-height: 56px;
+  /* What it covers of the top of the page: nothing when it is at the bottom */
+  --menu-cover: var(--menu-height);
+  /* What is in the way of a spot scrolled to: the menu, and a page's sticky bar */
+  --top-inset: var(--menu-cover);
+  --sticky-bar-height: 34px;
   --content-max-width: 1200px;
   --content-padding: var(--space-4);
 
@@ -293,7 +311,7 @@ a {
   white-space: nowrap;
 }
 
-/* Darker than the letter. On the open page's button it is as dark as the letter there. */
+/* Darker than the letter. On the open page's button it is green, like the letter there. */
 .btn-menu:not(.active) .menu-word {
   color: var(--color-text-muted);
 }
@@ -321,10 +339,17 @@ a {
   }
 }
 
+/* The open page's button: its letter lights up. No fill, which would run on into the phone's
+   edge with the menu at the bottom. */
 .btn-menu.active,
 .btn-menu.active:hover {
-  color: var(--color-bg);
-  background: var(--color-phosphor);
+  color: var(--color-phosphor);
+  background: transparent;
+}
+
+.btn-menu.active .menu-letter {
+  color: var(--color-phosphor-bright);
+  text-shadow: 0 0 12px var(--color-phosphor);
 }
 
 .btn-menu.active::after,
@@ -409,11 +434,258 @@ a {
   }
 }
 
+/* The menu at the bottom (an option), clear of the home indicator. The page reaches the
+   edges of the screen then (viewport-fit=cover), so it keeps clear of the notch itself. */
+.menu-bottom {
+  --menu-cover: env(safe-area-inset-top, 0px);
+  padding-bottom: calc(var(--menu-height) + env(safe-area-inset-bottom, 0px));
+}
+
+.menu-bottom #main-menu {
+  top: auto;
+  bottom: 0;
+  height: calc(var(--menu-height) + env(safe-area-inset-bottom, 0px));
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  border-bottom: none;
+  border-top: 1px solid var(--color-phosphor-dim);
+}
+
+.menu-bottom .btn-menu::after {
+  top: 0;
+  bottom: auto;
+}
+
+.menu-bottom .pad {
+  height: calc(var(--space-2) + env(safe-area-inset-top, 0px));
+}
+
+/* Nothing over the page's top then: a node's header goes as close to it as a sticky bar */
+.menu-bottom .node-parent-ref {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.menu-bottom #app {
+  padding-left: max(var(--content-padding), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--content-padding), env(safe-area-inset-right, 0px));
+}
+
+.menu-bottom .side-panel-overlay,
+.menu-bottom .side-panel {
+  top: 0;
+  bottom: calc(var(--menu-height) + env(safe-area-inset-bottom, 0px));
+}
+
+.menu-bottom .side-panel {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+/* The menu is under it, and clear of the home indicator already */
+.menu-bottom .side-panel-footer {
+  padding-bottom: var(--space-2);
+}
+
+/* On a phone the menu at the bottom spreads across the screen in cells of one width, each
+   button filling its cell. With more modules than fit, the cells keep their own width and
+   the menu scrolls sideways as before. */
+@media (max-width: 640px) {
+  .menu-bottom .menu-item,
+  .menu-bottom .menu-star-link {
+    flex: 1 0 0;
+  }
+
+  .menu-bottom .btn-menu {
+    flex: 1 0 auto;
+  }
+
+  /* As wide as a letter's button at the least, also when the menu scrolls. By its padding:
+     a button's min-width is reset for the whole app. */
+  .menu-bottom .btn-menu.btn-sidebar {
+    padding-inline: var(--space-3);
+  }
+
+  .menu-bottom .menu-star-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    min-width: 44px;
+    margin-left: 0;
+    padding: 0;
+  }
+
+  /* From the middle of the cell, where the letter is: the same spot as at the cell's
+     narrowest */
+  .menu-bottom .menu-item .menu-badge {
+    left: calc(50% + 3px);
+    right: auto;
+  }
+}
+
+/* While typing with an on-screen keyboard: under it the menu would only get in the way */
+.menu-hidden #main-menu {
+  display: none;
+}
+
+/* Worked out where they are, from the menu's settings and the page's sticky bar. The bar
+   counts once the page has one, shown or not yet: a spot scrolled to below the page's
+   header ends up with the bar over it. */
+.layout {
+  --top-inset: var(--menu-cover);
+}
+
+.layout:has(.sticky-bar) {
+  --top-inset: calc(var(--menu-cover) + var(--sticky-bar-height));
+}
+
 /* Spacer below fixed menu */
 .pad {
   display: block;
   height: calc(var(--menu-height) + var(--space-1));
   visibility: hidden;
+}
+
+/* Empty space after the page, so that what is at its end can be scrolled up from the
+   bottom edge of the screen, which is hard to tap */
+.page-end {
+  height: clamp(64px, 15vh, 160px);
+}
+
+/* ============================================================
+   Sticky Bar
+   ============================================================ */
+/* A page's header in one line under the menu, once the header itself has gone under it
+   (an option). Over the page: showing it moves nothing. */
+.sticky-bar {
+  position: fixed;
+  top: var(--menu-cover);
+  left: 0;
+  right: 0;
+  height: var(--sticky-bar-height);
+  z-index: 85;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-bg-surface);
+  /* Hidden behind the menu, or above the screen when the menu is at the bottom */
+  transform: translateY(-100%);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform var(--transition-fast),
+    opacity var(--transition-fast),
+    visibility var(--transition-fast);
+}
+
+.sticky-bar.shown {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+}
+
+.sticky-bar-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 100%;
+  max-width: var(--content-max-width);
+  margin: 0 auto;
+  padding: 0 var(--content-padding);
+  font-size: var(--font-size-sm);
+}
+
+.menu-bottom .sticky-bar-inner {
+  padding-left: max(var(--content-padding), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--content-padding), env(safe-area-inset-right, 0px));
+}
+
+/* Back to the top of the page */
+#root .sticky-bar-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--color-text-primary);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sticky-bar-title svg {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.sticky-bar-title span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The bar as a home module's header: its own line is what sets it off */
+.sticky-bar:has(.sticky-bar-sections) {
+  border-bottom-color: transparent;
+}
+
+.sticky-bar-sections {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  font-size: var(--font-size-xs);
+}
+
+#root .sticky-bar-section {
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* Where the reader is */
+#root .sticky-bar-section:last-of-type {
+  color: var(--color-text-secondary);
+}
+
+#root .sticky-bar-section:hover {
+  color: var(--color-text-primary);
+}
+
+.sticky-bar-sep {
+  color: var(--color-text-muted);
+}
+
+.sticky-bar-sections .module-header-line {
+  min-width: var(--space-4);
+}
+
+.sticky-bar .star-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  align-self: stretch;
+  font-size: 1.15rem;
+  margin-right: -11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sticky-bar {
+    transition: none;
+  }
 }
 
 /* ============================================================
@@ -939,7 +1211,8 @@ a {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-2);
-  overflow: hidden;
+  /* Not \`hidden\`: that would keep the modules' headers from staying on top */
+  overflow: clip;
 }
 
 .home-grid > .home-module {
@@ -962,6 +1235,22 @@ a {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) 0;
+}
+
+/* Kept on top while its module scrolls under the menu (an option); tapped, it goes back up */
+.module-header.sticky {
+  position: sticky;
+  top: var(--menu-cover);
+  z-index: 80;
+  background: var(--color-bg);
+}
+
+.module-header.pinned {
+  cursor: pointer;
+}
+
+.module-header.pinned .module-reload {
+  visibility: hidden;
 }
 
 .module-header-stub {
@@ -1114,10 +1403,18 @@ a {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .side-panel.open {
   transform: translateX(0);
+}
+
+/* With the panel open, a touch scrolls the panel or nothing: never the page under it */
+@media (pointer: coarse) {
+  html:has(.side-panel.open) {
+    overflow: hidden;
+  }
 }
 
 /* Fills the space there is, but never shrinks: what does not fit makes the panel scroll */
@@ -1847,6 +2144,30 @@ a {
   padding: var(--space-2);
 }
 
+/* Two rows until it is used; then as tall as its text (measured: --text-height), from five
+   rows to ten, or to less of a short screen. No animation: it would drag behind the corner
+   pulled to resize it. */
+#root .grows-on-focus {
+  --field-frame: calc(2 * var(--space-2) + 2px);
+  min-height: 0;
+  height: clamp(
+    calc(5lh + var(--field-frame)),
+    var(--text-height, 0px),
+    min(calc(10lh + var(--field-frame)), 45vh)
+  );
+}
+
+#root .grows-on-focus.collapsed {
+  height: calc(2lh + var(--field-frame));
+}
+
+/* A finger cannot use the corner that resizes it */
+@media (pointer: coarse) {
+  #root .grows-on-focus {
+    resize: none;
+  }
+}
+
 .reply-title:disabled,
 .reply-content:disabled {
   opacity: 0.7;
@@ -1890,6 +2211,11 @@ a {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+}
+
+/* On the right, as a reply's Add is */
+.configure-update {
+  justify-content: flex-end;
 }
 
 .configure-status {
@@ -2032,18 +2358,22 @@ a {
 .comment-author:hover {
   color: var(--color-text-secondary);
 }
-.comment-author.is-friend {
+.comment-author.is-friend,
+.mail-name.is-friend {
   color: var(--color-friend);
   text-shadow: 0 0 6px var(--color-friend-glow);
 }
-.comment-author.is-friend:hover {
+.comment-author.is-friend:hover,
+.mail-name.is-friend:hover {
   color: var(--color-friend);
   opacity: 0.8;
 }
-.comment-author.is-self {
+.comment-author.is-self,
+.mail-name.is-self {
   text-shadow: 0 0 6px var(--color-self-glow);
 }
-.comment-author.is-self:hover {
+.comment-author.is-self:hover,
+.mail-name.is-self:hover {
   opacity: 0.8;
 }
 
@@ -2093,9 +2423,22 @@ a {
   height: auto;
 }
 
-.responsive-images .comment-content img {
+.responsive-images .comment-content img,
+.responsive-images .node-content img {
   max-width: 100%;
   height: auto;
+}
+
+/* What is still wider than the page (a table, a line of a set width) scrolls sideways in
+   its own box, not the whole page with it */
+.comment-content,
+.node-content {
+  overflow-x: auto;
+}
+
+.comment-content hr,
+.node-content hr {
+  max-width: 100%;
 }
 
 /* Images that open in the viewer when tapped (not those inside a link) */
@@ -2423,6 +2766,39 @@ a {
   text-align: left;
 }
 
+/* Back from a page about a node (its stats, its K) to the node, and out of Settings and Search */
+.back-arrow {
+  background: none;
+  border: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-lg);
+  cursor: pointer;
+  padding: 0 var(--space-1);
+}
+
+.back-arrow:hover {
+  color: var(--color-phosphor);
+}
+
+.page-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+/* The column's gap is the space under it there */
+.search-view .page-title {
+  margin-bottom: 0;
+}
+
+.page-title h1 {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: normal;
+  color: var(--color-text-secondary);
+}
+
 .node-title h1 {
   min-width: 0;
   margin: 0;
@@ -2558,6 +2934,12 @@ a {
   overflow: hidden;
 }
 
+/* A submission on a module's own page; the time since the one above
+   comes as space above it: --time-gap steps of a fifth of a line */
+.submission-card {
+  margin-top: calc(var(--time-gap, 0) * 0.2lh);
+}
+
 .fs-truncated {
   color: var(--color-text-muted);
   margin-left: 0.3em;
@@ -2587,27 +2969,97 @@ a {
   max-width: var(--content-max-width);
 }
 
-.mail-header {
+/* The row on top: the way back, who the mail is with, what can be done */
+.mail-top {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-2);
+  gap: var(--space-2);
+  min-height: 40px;
+  margin-bottom: var(--space-3);
+  font-size: var(--font-size-sm);
 }
 
-.mail-reload {
-  margin-left: auto;
+/* Kept under the menu (an option), across the page: the mail goes on beneath it, not beside */
+.mail-top.sticky {
+  position: sticky;
+  top: var(--menu-cover);
+  z-index: 85;
+  margin-left: calc(-1 * var(--content-padding));
+  margin-right: calc(-1 * var(--content-padding));
+  padding: 0 var(--content-padding);
+  background: var(--color-bg);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--transition-fast);
+}
+
+.mail-top.pinned {
+  border-bottom-color: var(--color-bg-surface);
+}
+
+.mail-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  /* Not `height`: the reset of form elements under #root sets that */
+  min-height: 36px;
+  padding: 0;
   background: none;
   border: none;
   color: var(--color-text-muted);
-  font-size: 1.5em;
-  line-height: 1;
   cursor: pointer;
-  padding: 0;
 }
 
-.mail-reload:hover {
+.mail-icon-btn:hover {
   color: var(--color-phosphor);
+}
+
+.mail-back {
+  width: 28px;
+  margin-left: -6px;
+  color: var(--color-text-secondary);
+}
+
+/* The icon itself stays at the edge of the row */
+.mail-reload {
+  margin-left: auto;
+  margin-right: -11px;
+}
+
+.mail-top-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-soft);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.conv-header-name {
+  font-weight: 500;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.new-conv-input {
+  flex: 1;
+}
+
+.new-conv-search .user-suggestion-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+.mail-name {
+  color: var(--color-text-primary);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mail-name:hover {
+  color: var(--color-text-secondary);
 }
 
 .mail-list {
@@ -2615,44 +3067,74 @@ a {
   flex-direction: column;
 }
 
+/* A conversation, and a mail in one: a big picture beside two lines, as in a comment */
+.conv-entry,
 .mail-entry {
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-bg-surface);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+/* What is under the pointer shows past the text, which stays in line with the page */
+.conv-entry {
+  margin: 0 calc(-1 * var(--space-2)) var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-soft);
+  cursor: pointer;
+}
+
+.conv-entry:hover {
+  background: var(--color-bg-elevated);
 }
 
 .mail-avatar {
   width: 32px;
   height: 32px;
-  border-radius: 2px;
+  border-radius: var(--radius-soft);
   flex-shrink: 0;
   cursor: pointer;
+  background: var(--color-bg-surface);
 }
 
-.mail-from,
-.mail-to {
-  color: var(--color-text-primary);
-  text-decoration: none;
+.conv-body,
+.mail-main {
+  flex: 1;
+  min-width: 0;
 }
 
-.mail-from:hover,
-.mail-to:hover {
-  color: var(--color-text-secondary);
-}
-
-.mail-arrow {
-  color: var(--color-text-muted);
+.conv-top,
+.mail-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .mail-date {
   color: var(--color-text-muted);
-  margin-left: auto;
+  font-size: var(--font-size-xs);
+}
+
+.conv-preview {
+  margin-top: 1px;
+  font-size: var(--font-size-sm);
+  color: var(--color-phosphor);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conv-you {
+  color: var(--color-text-muted);
 }
 
 .mail-body {
+  margin-top: 1px;
   font-size: var(--font-size-sm);
   color: var(--color-phosphor);
-  padding-left: 36px;
-  margin-top: 2px;
   line-height: var(--line-height-normal);
   /* A long address would otherwise widen the whole page */
   overflow-wrap: anywhere;
@@ -2685,85 +3167,18 @@ a {
 }
 
 .mail-since {
-  padding: 0 var(--space-4);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
 
-/* Conversation list */
-.conv-entry {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-bg-surface);
-  cursor: pointer;
-}
-
-.conv-entry:hover {
-  background: var(--color-bg-surface);
-}
-
-.conv-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.conv-top {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.conv-name {
-  color: var(--color-text-primary);
-  font-weight: 600;
-}
-
-.conv-preview {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: 2px;
-}
-
-/* Conversation detail header */
-.conv-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-}
-
-.back-arrow {
-  background: none;
-  border: none;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-lg);
-  cursor: pointer;
-  padding: 0 var(--space-1);
-}
-
-.back-arrow:hover {
-  color: var(--color-phosphor);
-}
-
-.conv-header-name {
-  color: var(--color-text-primary);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.conv-header-name:hover {
-  color: var(--color-text-secondary);
+/* In line with the mail, not indented as under a module of Home */
+.mail-view .btn-show-more {
+  padding-left: 0;
 }
 
 /* Reply form */
 .mail-reply-form {
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-bg-surface);
+  margin-bottom: var(--space-4);
 }
 
 .mail-reply-textarea {
@@ -2780,26 +3195,6 @@ a {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--space-1);
-}
-
-.new-conv-search {
-  padding: 0 var(--space-4);
-}
-
-.new-conv-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-.new-conv-input {
-  flex: 1;
-}
-
-.new-conv-search .user-suggestion-avatar {
-  width: 32px;
-  height: 32px;
 }
 
 /* ============================================================
@@ -2845,13 +3240,14 @@ a {
   white-space: nowrap;
 }
 
-/* A field with the users offered right under it, over whatever follows */
+/* A field with the users offered over it, at the line being typed */
 .user-suggestions-anchor {
   position: relative;
   display: flex;
   flex-direction: column;
 }
 
+/* Placed at the line being typed, under it or over it (placeAtCaret); under the field until then */
 .user-suggestions-floating {
   position: absolute;
   top: 100%;
@@ -2859,7 +3255,9 @@ a {
   z-index: 20;
   width: 100%;
   max-width: 320px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-text-muted);
   border-radius: var(--radius-soft);
@@ -2987,7 +3385,7 @@ a {
    the keyboard and the users offered both have room below it */
 .filter-modal-backdrop {
   align-items: flex-start;
-  padding: calc(var(--menu-height) + var(--space-3)) var(--content-padding) 0;
+  padding: calc(var(--menu-cover) + var(--space-3)) var(--content-padding) 0;
 }
 
 .filter-modal {
@@ -3276,6 +3674,11 @@ a {
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-2) 0;
+}
+
+/* The sticky bar's mark: no row of its own in the column */
+.search-asked-end {
+  margin-top: calc(-1 * var(--space-2));
 }
 
 .stats-header {

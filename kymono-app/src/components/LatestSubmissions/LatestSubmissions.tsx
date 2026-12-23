@@ -11,7 +11,6 @@ export function LatestSubmissions({ forceRefresh, standalone }: ModuleProps) {
       enabledPath={CONFIG_PATHS.LATEST_SUBMISSIONS_ENABLED}
       countPath={CONFIG_PATHS.LATEST_SUBMISSIONS_COUNT}
       maxPath={CONFIG_PATHS.LATEST_SUBMISSIONS_MAX}
-      defaultEnabled={false}
       forceRefresh={forceRefresh}
       standalone={standalone}
     />

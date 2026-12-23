@@ -4,7 +4,7 @@ import { deferred, mockBackend } from '@/test/mockBackend'
 import type { BackendData } from '@/test/mockBackend'
 import { config } from '@/config'
 import { nodeResponse, rawSearchResult } from '@/test/fixtures'
-import { renderApp } from '@/test/render'
+import { navigateTo, renderApp } from '@/test/render'
 import { writeHistoryState } from '@/utils/historyStateStore'
 import * as searchTerms from '@/utils/searchTerms'
 
@@ -422,5 +422,47 @@ describe('search page', () => {
     expect(titles()).toHaveLength(3)
     expect(snippet).toHaveBeenCalledTimes(3)
     snippet.mockRestore()
+  })
+})
+
+describe('leaving the search', () => {
+  beforeEach(() => mockBackend())
+
+  const close = () => screen.getByRole('button', { name: 'Close the search' })
+
+  it('steps back to the page it was opened from', async () => {
+    renderApp('/home')
+    await screen.findByTitle('Home')
+    navigateTo('/bookmarks')
+    await userEvent.click(screen.getByLabelText('Toggle side panel'))
+    await userEvent.click(screen.getByRole('link', { name: 'Search' }))
+    await waitFor(() => expect(window.location.hash).toBe('#/search'))
+
+    const entries = window.history.length
+    await userEvent.click(close())
+    await waitFor(() => expect(window.location.hash).toBe('#/bookmarks'))
+    expect(window.history.length).toBe(entries)
+  })
+
+  it('opened by its address, goes to the first screen in its place', async () => {
+    renderApp('/search')
+
+    const entries = window.history.length
+    await userEvent.click(close())
+    await waitFor(() => expect(window.location.hash).toBe('#/home'))
+    expect(window.history.length).toBe(entries)
+  })
+
+  it('opened again while open, keeps the way out it had', async () => {
+    // The entry before it is not a page the search was opened from
+    window.location.hash = '#/bookmarks'
+    renderApp('/search')
+    await userEvent.click(screen.getByLabelText('Toggle side panel'))
+    await userEvent.click(screen.getByRole('link', { name: 'Search' }))
+
+    const entries = window.history.length
+    await userEvent.click(close())
+    await waitFor(() => expect(window.location.hash).toBe('#/home'))
+    expect(window.history.length).toBe(entries)
   })
 })

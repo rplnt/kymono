@@ -1,7 +1,9 @@
 import { NavLink, useLocation } from 'react-router-dom'
 import { useConfig } from '@/contexts'
+import { CONFIG_DEFAULTS } from '@/config'
 import { useOrderedModules } from '@/pages/useOrderedModules'
 import { isNodePath } from '@/utils/nodePath'
+import { scrollToTop } from '@/utils/scroll'
 
 interface MenuProps {
   onToggleSidePanel: () => void
@@ -50,7 +52,9 @@ export function Menu({
 }: MenuProps) {
   const location = useLocation()
   const { getValue } = useConfig()
-  const modules = useOrderedModules().filter((mod) => getValue<boolean>(mod.menuPath, false))
+  const modules = useOrderedModules().filter((mod) =>
+    getValue<boolean>(mod.menuPath, CONFIG_DEFAULTS[mod.menuPath] as boolean)
+  )
   // On a node page the side panel shows the node, not the replies. The badge then
   // sits on Home, and Home opens the side panel so the replies are one click away.
   const repliesViaHome = repliesCount > 0 && isNodePath(location.pathname)
@@ -60,7 +64,7 @@ export function Menu({
     onCloseSidePanel()
     if (location.pathname === to) {
       e.preventDefault()
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      scrollToTop()
       window.dispatchEvent(new CustomEvent('menu-nav-reset', { detail: to }))
     }
   }

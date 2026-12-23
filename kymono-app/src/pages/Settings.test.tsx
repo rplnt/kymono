@@ -1,7 +1,7 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockBackend } from '@/test/mockBackend'
-import { renderApp } from '@/test/render'
+import { navigateTo, renderApp, setStoredConfig } from '@/test/render'
 import { CONFIG_STORAGE_KEY } from '@/utils/configStorage'
 import { watchInstallPrompt } from '@/utils/installPrompt'
 
@@ -44,21 +44,21 @@ describe('Settings page', () => {
     expect(document.documentElement.style.fontSize).toBe('21px')
   })
 
-  it('narrows the pages, and widens them again', async () => {
+  it('widens the pages, and narrows them again', async () => {
     renderApp('/settings')
     const app = document.getElementById('app') as HTMLElement
     const field = within(row('Page width on large screens')).getByRole('combobox')
-    expect(field).toHaveValue('wide')
-    expect(app.closest('.narrow-pages')).toBeNull()
-
-    await userEvent.selectOptions(field, 'narrow')
-
-    expect(stored().global.pageWidth).toBe('narrow')
+    expect(field).toHaveValue('narrow')
     expect(app.closest('.narrow-pages')).not.toBeNull()
 
     await userEvent.selectOptions(field, 'wide')
 
+    expect(stored().global.pageWidth).toBe('wide')
     expect(app.closest('.narrow-pages')).toBeNull()
+
+    await userEvent.selectOptions(field, 'narrow')
+
+    expect(app.closest('.narrow-pages')).not.toBeNull()
   })
 
   it('reorders home modules', async () => {
@@ -71,11 +71,18 @@ describe('Settings page', () => {
     expect(stored().home).toMatchObject({ mpnOrder: 1, quickBookmarksOrder: 0 })
   })
 
-  it('enables and disables a home module', async () => {
+  it('disables and enables a home module', async () => {
     renderApp('/settings')
-    const toggle = screen.getByText('Fresh K').closest('label') as HTMLElement
+    const checkbox = within(screen.getByText('Fresh K').closest('label') as HTMLElement).getByRole(
+      'checkbox'
+    )
+    expect(checkbox).toBeChecked()
 
-    await userEvent.click(within(toggle).getByRole('checkbox'))
+    await userEvent.click(checkbox)
+
+    expect(stored().home.freshKEnabled).toBe(false)
+
+    await userEvent.click(checkbox)
 
     expect(stored().home.freshKEnabled).toBe(true)
   })
@@ -93,7 +100,7 @@ describe('Settings page', () => {
 
     expect(stored().home).toEqual({ friendsSubmissionsCount: 10, friendsSubmissionsMax: 50 })
 
-    // Off by default, and then there is nothing to set
+    // Off on Home by default, and then there is nothing to set
     const latest = card('Latest Submissions')
     expect(latest.queryByLabelText('show')).not.toBeInTheDocument()
 
@@ -110,19 +117,59 @@ describe('Settings page', () => {
         Array.from(el.children, (part) => part.textContent).join(' ')
       )
     const toggle = (label: string) => screen.getByRole('button', { name: `${label} in the menu` })
-    expect(menu()).toEqual(['H home', 'B book', 'K kacka', 'M mail'])
+    // Off on Home, and in the menu all the same: every module is in reach from the start
+    expect(menu()).toEqual(['H home', 'B book', 'K kacka', 'L last', 'M mail'])
+    expect(toggle('Latest Submissions')).toHaveAttribute('aria-pressed', 'true')
 
-    // Off on Home, and can be in the menu all the same
-    await userEvent.click(toggle('Latest Submissions'))
     await userEvent.click(toggle('Most Populated Nodes'))
 
     expect(menu()).toEqual(['H home', 'B book', 'K kacka', 'M mpn', 'L last', 'M mail'])
-    expect(toggle('Latest Submissions')).toHaveAttribute('aria-pressed', 'true')
-    expect(stored().home).toEqual({ latestSubmissionsMenu: true, mpnMenu: true })
+    expect(stored().home).toEqual({ mpnMenu: true })
 
-    await userEvent.click(toggle('Most Populated Nodes'))
+    await userEvent.click(toggle('Latest Submissions'))
 
-    expect(menu()).toEqual(['H home', 'B book', 'K kacka', 'L last', 'M mail'])
+    expect(menu()).toEqual(['H home', 'B book', 'K kacka', 'M mpn', 'M mail'])
+    expect(toggle('Latest Submissions')).toHaveAttribute('aria-pressed', 'false')
+    expect(stored().home).toEqual({ mpnMenu: true, latestSubmissionsMenu: false })
+  })
+
+  describe('the menu position', () => {
+    const original = window.matchMedia
+    const touchScreen = (touch: boolean) => {
+      window.matchMedia = jest.fn((query: string) => ({
+        matches: touch && query === '(pointer: coarse)',
+      })) as unknown as typeof window.matchMedia
+    }
+    afterEach(() => {
+      window.matchMedia = original
+    })
+    const field = () => within(row('Menu position')).getByRole('combobox')
+    const atBottom = () => document.querySelector('.layout.menu-bottom') !== null
+
+    it('is at the top on a screen used with a mouse', () => {
+      touchScreen(false)
+      renderApp('/settings')
+      expect(field()).toHaveValue('top')
+      expect(atBottom()).toBe(false)
+    })
+
+    it('is at the bottom on a touch screen, until another is chosen, and again after a reset', async () => {
+      touchScreen(true)
+      renderApp('/settings')
+      expect(field()).toHaveValue('bottom')
+      expect(atBottom()).toBe(true)
+
+      await userEvent.selectOptions(field(), 'top')
+
+      expect(stored().global.menuPosition).toBe('top')
+      expect(atBottom()).toBe(false)
+
+      await userEvent.click(screen.getByText('reset config'))
+      await userEvent.click(screen.getByText('confirm reset'))
+
+      expect(field()).toHaveValue('bottom')
+      expect(atBottom()).toBe(true)
+    })
   })
 
   it('resets the config only after confirmation', async () => {
@@ -135,6 +182,54 @@ describe('Settings page', () => {
     await userEvent.click(screen.getByText('confirm reset'))
     expect(localStorage.getItem(CONFIG_STORAGE_KEY)).toBeNull()
     expect(within(row('Display full timestamps')).getByRole('checkbox')).not.toBeChecked()
+  })
+})
+
+describe('leaving the settings', () => {
+  beforeEach(() => mockBackend())
+
+  const close = () => screen.getByRole('button', { name: 'Close the settings' })
+  const openFromSidePanel = async () => {
+    await userEvent.click(screen.getByLabelText('Toggle side panel'))
+    await userEvent.click(screen.getByRole('link', { name: 'Settings' }))
+    await waitFor(() => expect(window.location.hash).toBe('#/settings'))
+  }
+
+  it('steps back to the page they were opened from', async () => {
+    renderApp('/home')
+    await screen.findByTitle('Home')
+    navigateTo('/bookmarks')
+    await openFromSidePanel()
+
+    const entries = window.history.length
+    await userEvent.click(close())
+    await waitFor(() => expect(window.location.hash).toBe('#/bookmarks'))
+    expect(window.history.length).toBe(entries)
+
+    // That page's own entry, not another one for it: the page before it is next
+    act(() => window.history.back())
+    await waitFor(() => expect(window.location.hash).toBe('#/home'))
+  })
+
+  it('opened again while open, still step back to that page', async () => {
+    renderApp('/home')
+    await screen.findByTitle('Home')
+    navigateTo('/bookmarks')
+    await openFromSidePanel()
+    await openFromSidePanel()
+
+    await userEvent.click(close())
+    await waitFor(() => expect(window.location.hash).toBe('#/bookmarks'))
+  })
+
+  it('opened by their address, go to the first screen in their place', async () => {
+    setStoredConfig({ 'global.defaultScreen': 'K' })
+    renderApp('/settings')
+
+    const entries = window.history.length
+    await userEvent.click(close())
+    await waitFor(() => expect(window.location.hash).toBe('#/k'))
+    expect(window.history.length).toBe(entries)
   })
 })
 

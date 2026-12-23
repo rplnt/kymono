@@ -62,7 +62,9 @@ export function usePullToRefresh(onRefresh?: () => Promise<void> | void): void {
     }
 
     const onTouchStart = (e: TouchEvent) => {
-      tracking = state === 'idle' && window.scrollY <= 0
+      // A drag in the side panel, or on the page dimmed behind it, scrolls the panel
+      const inPanel = (e.target as Element).closest?.('.side-panel, .side-panel-overlay')
+      tracking = state === 'idle' && window.scrollY <= 0 && !inPanel
       if (tracking) startY = e.touches[0].clientY
     }
 

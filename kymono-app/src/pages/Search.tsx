@@ -6,6 +6,7 @@ import { useConfigValue, useFriends, useUser } from '@/contexts'
 import { fetchSearch } from '@/utils'
 import { splitMatches } from '@/utils/highlight'
 import { useTitle } from '@/utils/useTitle'
+import { PageTitle } from '@/components/PageTitle'
 import { useHistoryState } from '@/utils/useHistoryState'
 import { joinPages } from '@/utils/paging'
 import { usePullToRefresh } from '@/utils/usePullToRefresh'
@@ -33,6 +34,8 @@ import {
 } from '@/utils/searchTerms'
 import type { MixedResult, RecentSearch, ResultSort, SearchTerm } from '@/utils/searchTerms'
 import { NodeLink } from '@/components/NodeLink'
+import { StickyBar, StickyBarSections } from '@/components/StickyBar'
+import { scrollToTop } from '@/utils/scroll'
 import { Timestamp } from '@/components/Timestamp'
 
 const fetchKey = (term: SearchTerm) => `${term.id}\n${term.order}`
@@ -181,6 +184,7 @@ export function Search() {
   const inFlight = useRef(new Set<string>())
   // The terms whose next page is being asked for, or could not be had
   const [paging, setPaging] = useState<Record<string, 'loading' | 'failed' | undefined>>({})
+  const askedEnd = useRef<HTMLDivElement>(null)
 
   useTitle(terms.length ? `Search: ${terms.map((t) => t.query).join(' + ')}` : 'Search')
 
@@ -360,6 +364,7 @@ export function Search() {
 
   return (
     <div className="search-view">
+      <PageTitle title="Search" backLabel="Close the search" />
       <form className="search-form" onSubmit={submit}>
         <div className="filter-modal-row">
           <input
@@ -447,6 +452,22 @@ export function Search() {
           </button>
         </div>
       )}
+      <div ref={askedEnd} className="search-asked-end" />
+      <StickyBar headerEnd={askedEnd} label="Search">
+        <StickyBarSections
+          sections={[
+            { label: 'search', onClick: scrollToTop },
+            ...(terms.length > 0
+              ? [
+                  {
+                    label: terms.map((t) => termName(t.query, t.order)).join(' + '),
+                    onClick: scrollToTop,
+                  },
+                ]
+              : []),
+          ]}
+        />
+      </StickyBar>
 
       {failed.map((term) => (
         <p key={term.id} className="error-message search-error">
