@@ -7,8 +7,8 @@ export const keptTop = (el: Element) => parseFloat(getComputedStyle(el).top) || 
 
 /**
  * Whether `mark` has gone under the menu, while `enabled`: whether it is above the top that
- * `kept` keeps to (its CSS `top`, which is where the menu ends, whether full, flattened or
- * at the bottom).
+ * `kept` keeps to (its CSS `top`, which is where the menu ends, or the top of
+ * the screen with the menu at the bottom).
  */
 export function useGoneUnder(
   mark: RefObject<HTMLElement | null>,

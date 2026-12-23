@@ -119,7 +119,6 @@ export const CONFIG_PATHS = {
   IMAGE_TAP: 'global.imageTap',
   PAGE_WIDTH: 'global.pageWidth',
   MENU_POSITION: 'global.menuPosition',
-  MENU_SHRINK: 'global.menuShrink',
   STICKY_HEADERS: 'global.stickyHeaders',
   HOT_NODES_ENABLED: 'home.hotNodesEnabled',
   HOT_NODES_ORDER: 'home.hotNodesOrder',
@@ -168,7 +167,6 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = {
   get [CONFIG_PATHS.MENU_POSITION]() {
     return touchFirst() ? 'bottom' : 'top'
   },
-  [CONFIG_PATHS.MENU_SHRINK]: false,
   [CONFIG_PATHS.STICKY_HEADERS]: true,
   [CONFIG_PATHS.QUICK_BOOKMARKS_ENABLED]: true,
   [CONFIG_PATHS.QUICK_BOOKMARKS_MENU]: false,

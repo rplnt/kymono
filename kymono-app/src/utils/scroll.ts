@@ -1,7 +1,6 @@
 const cssPx = (el: Element, name: string) => parseInt(getComputedStyle(el).getPropertyValue(name))
 
-/** The height of the menu at its full size */
-export function menuHeight(): number {
+function menuHeight(): number {
   return cssPx(document.documentElement, '--menu-height') || 56
 }
 

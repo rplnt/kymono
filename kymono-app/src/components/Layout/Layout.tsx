@@ -9,7 +9,7 @@ import { startMailChecker, startRepliesChecker, watchNewReplies } from '@/utils'
 import { isNodePath } from '@/utils/nodePath'
 import { setTitleMailCount } from '@/utils/useTitle'
 import { useScrollRestoration } from '@/utils/useScrollRestoration'
-import { useMenuState } from '@/utils/useMenuState'
+import { useTyping } from '@/utils/useTyping'
 import { usePageThemeColor, useViewportFitCover } from '@/utils/viewport'
 import { useImageTap } from '@/components/ImageViewer/useImageTap'
 
@@ -28,13 +28,11 @@ export function Layout() {
   const [imageTap] = useConfigValue<ImageTapMode>(CONFIG_PATHS.IMAGE_TAP)
   const [pageWidth] = useConfigValue<PageWidth>(CONFIG_PATHS.PAGE_WIDTH)
   const [menuPosition] = useConfigValue<MenuPosition>(CONFIG_PATHS.MENU_POSITION)
-  const [menuShrink] = useConfigValue<boolean>(CONFIG_PATHS.MENU_SHRINK)
   const menuBottom = menuPosition === 'bottom'
-  const menuState = useMenuState({ shrink: menuShrink, bottom: menuBottom })
-  // The side panel opens from the menu: with it open, the menu stays whole
-  const menuClass = sidePanelOpen
-    ? ''
-    : { full: '', compact: 'menu-compact', hidden: 'menu-hidden' }[menuState]
+  // At the bottom the menu would sit behind an on-screen keyboard, or float over the page with
+  // it. The side panel opens from the menu: with it open, the menu stays.
+  const typing = useTyping(menuBottom)
+  const menuHidden = typing && !sidePanelOpen
   // At the bottom the menu has to keep clear of the home indicator, which the page then reaches
   useViewportFitCover(menuBottom)
   usePageThemeColor(menuBottom)
@@ -82,7 +80,7 @@ export function Layout() {
 
   return (
     <div
-      className={`layout ${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''} ${imageTapClass ?? ''} ${pageWidth === 'narrow' ? 'narrow-pages' : ''} ${menuBottom ? 'menu-bottom' : ''} ${menuClass}`}
+      className={`layout ${responsiveYoutube ? 'responsive-youtube' : ''} ${responsiveImages ? 'responsive-images' : ''} ${hideMood ? 'hide-mood' : ''} ${imageTapClass ?? ''} ${pageWidth === 'narrow' ? 'narrow-pages' : ''} ${menuBottom ? 'menu-bottom' : ''} ${menuHidden ? 'menu-hidden' : ''}`}
     >
       <Menu
         onToggleSidePanel={toggleSidePanel}
