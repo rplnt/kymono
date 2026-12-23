@@ -10,7 +10,7 @@ const externalBase = isLocalhost ? 'https://kyberia.sk' : ''
 export const config = {
   base: '/id/9301167/',
   name: 'KyMoNo',
-  version: 'v2.2.3',
+  version: 'v2.2.4',
   apiBase,
   externalBase,
   templates: {
